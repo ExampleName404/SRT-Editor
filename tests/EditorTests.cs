@@ -40,15 +40,15 @@ internal static class EditorTests
         editor.FlushPendingEdits();
         Check.True(published == 2 && !row.HasError && row.End == "2", "Undo consumes a pending refresh without a duplicate update.");
 
-        NewTranscriptionIsAnUnsavedDraft();
+        ApplyingVoiceoverCuesIsUndoable();
     }
 
-    private static void NewTranscriptionIsAnUnsavedDraft()
+    private static void ApplyingVoiceoverCuesIsUndoable()
     {
         var editor = new EditorViewModel(new VersionStore(Path.Combine(AppContext.BaseDirectory, "unused")));
         Cue[] cues = [new("00:00:01,250", "00:00:02,000", "Привет.")];
-        editor.NewTranscription(cues);
-        Check.True(editor.FilePath is null && editor.IsDirty && editor.CanUndo && editor.Rows[0].Data == cues[0] &&
+        editor.ApplyVoiceoverCues(cues);
+        Check.True(editor.FilePath is null && editor.IsDirty && editor.CanUndo && CueComparison.SameContent(editor.Rows[0].Data, cues[0]) &&
                    editor.Preview.Contains(cues[0].Text, StringComparison.Ordinal),
             "Recognized cues appear in an unsaved draft ready to edit.");
 

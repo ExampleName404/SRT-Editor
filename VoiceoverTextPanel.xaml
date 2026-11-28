@@ -1,0 +1,41 @@
+<UserControl x:Class="SrtEditor.VoiceoverTextPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+            BorderThickness="1" CornerRadius="10" Padding="14,12,14,10">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <WrapPanel Margin="0,0,0,6">
+                <Button x:Name="AutoMark" Content="Авторазметка" Click="AutoMark_Click"
+                        ToolTip="Предложить границы по пунктуации, длине фраз и паузам записи" Margin="0,0,6,4" />
+                <Button x:Name="SentenceLines" Content="Предложения по строкам" Click="SentenceLines_Click"
+                        ToolTip="Начать новую строку после знака конца предложения" Margin="0,0,14,4" />
+                <Button x:Name="BuildByBoundary" Content="Создать блоки по отметкам" Click="BuildByBoundary_Click"
+                        ToolTip="Разделить по строкам с отметкой ---" Style="{StaticResource PrimaryButton}" Margin="0,0,6,4" />
+                <Button x:Name="BuildByLine" Content="Создать блоки по строкам" Click="BuildByLine_Click"
+                        ToolTip="Создать блок из каждой непустой строки" Margin="0,0,0,4" />
+            </WrapPanel>
+            <TextBlock x:Name="FormatStatus" Grid.Row="1" Foreground="{StaticResource Accent}"
+                       Margin="0,0,0,8" TextWrapping="Wrap" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+            <TextBox x:Name="SourceText" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" TextChanged="SourceText_TextChanged"
+                     SelectionChanged="SourceText_SelectionChanged" AutomationProperties.Name="Текст озвучки" />
+            <DockPanel Grid.Row="3" Margin="0,8,0,0" LastChildFill="True">
+                <CheckBox x:Name="BoundaryCheck" Content="Граница здесь" Click="Boundary_Click"
+                          VerticalAlignment="Center" Margin="0,0,14,0" />
+                <TextBlock Text="Поставьте курсор в месте разделения или введите --- на отдельной строке."
+                           Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock x:Name="BuildError" Grid.Row="4" Text="Добавьте текст хотя бы для одного блока."
+                       Foreground="{StaticResource Error}" FontSize="12" TextWrapping="Wrap"
+                       Margin="0,4,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+        </Grid>
+    </Border>
+</UserControl>

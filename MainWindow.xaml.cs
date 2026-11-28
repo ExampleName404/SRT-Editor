@@ -42,11 +42,15 @@ public partial class MainWindow : Window
         editRefreshTimer.Tick += (_, _) => RefreshPendingEdits();
         SoundPanel.OpenAudioRequested += OpenAudio;
         SoundPanel.TranscriptionRequested += TranscribeAudio;
+        VoiceoverPanel.DraftChanged += VoiceoverChanged;
+        VoiceoverPanel.BuildRequested += BuildVoiceoverCues;
+        VoiceoverPanel.AutoMarkText = voiceover.MarkAutomatically;
         editor.New();
+        UpdateDocumentChrome();
     }
 
-    private void New_Click(object sender, RoutedEventArgs e) => NewDocument();
-    private void Open_Click(object sender, RoutedEventArgs e) => OpenDocument();
+    private void New_Click(object sender, RoutedEventArgs e) => NewActiveDocument();
+    private void Open_Click(object sender, RoutedEventArgs e) => OpenActiveDocument();
     private void OpenAudio()
     {
         var dialog = new OpenFileDialog
@@ -62,16 +66,13 @@ public partial class MainWindow : Window
 
     private void TranscribeAudio(string audioPath)
     {
-        var dialog = new TranscriptionWindow(audioPath) { Owner = this };
-        dialog.ShowDialog();
-        if (dialog.Result is not { Length: > 0 } cues)
+        if (!ConfirmVoiceoverChange())
             return;
 
-        var resultWindow = new MainWindow();
-        resultWindow.editor.NewTranscription(cues);
-        resultWindow.Show();
-        resultWindow.SetAudioPanelOpen(true);
-        resultWindow.SoundPanel.Open(audioPath, cues);
+        var dialog = new TranscriptionWindow(audioPath) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.Result is { Length: > 0 } cues)
+            ShowRecognition(cues);
     }
 
     private void ToggleAudioPanel_Click(object sender, RoutedEventArgs e) =>
@@ -101,9 +102,9 @@ public partial class MainWindow : Window
         AudioDisclosure.Content = open ? "Скрыть аудио" : "Показать аудио";
     }
 
-    private void Save_Click(object sender, RoutedEventArgs e) => SaveDocument();
-    private void SaveAs_Click(object sender, RoutedEventArgs e) => SaveDocument(saveAs: true);
-    private void Undo_Click(object sender, RoutedEventArgs e) => editor.Undo();
+    private void Save_Click(object sender, RoutedEventArgs e) => SaveActiveDocument();
+    private void SaveAs_Click(object sender, RoutedEventArgs e) => SaveActiveDocument(saveAs: true);
+    private void Undo_Click(object sender, RoutedEventArgs e) => UndoActiveDocument();
     private void Add_Click(object sender, RoutedEventArgs e) => AddCue();
     private void Delete_Click(object sender, RoutedEventArgs e) => editor.Delete();
     private void LatestComparison_Click(object sender, RoutedEventArgs e) => editor.UseComparisonVersion(null);
@@ -247,12 +248,14 @@ public partial class MainWindow : Window
     private bool ConfirmDocumentChange()
     {
         RefreshPendingEdits();
-        if (!editor.IsDirty)
-            return true;
+        return !editor.IsDirty || ConfirmSave(editor.FileName, () => SaveDocument());
+    }
 
-        var result = MessageBox.Show(this, $"Сохранить изменения в документе «{editor.FileName}»?",
+    private bool ConfirmSave(string fileName, Func<bool> save)
+    {
+        var result = MessageBox.Show(this, $"Сохранить изменения в документе «{fileName}»?",
             "Несохранённые изменения", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-        return result == MessageBoxResult.No || (result == MessageBoxResult.Yes && SaveDocument());
+        return result == MessageBoxResult.No || (result == MessageBoxResult.Yes && save());
     }
 
     private void ShowFileError(string message, Exception exception) =>
@@ -260,7 +263,7 @@ public partial class MainWindow : Window
             MessageBoxButton.OK, MessageBoxImage.Error);
 
     private void Window_Closing(object? sender, CancelEventArgs e) =>
-        e.Cancel = !ConfirmDocumentChange();
+        e.Cancel = !ConfirmVoiceoverChange() || !ConfirmDocumentChange();
 
     protected override void OnClosed(EventArgs e)
     {
@@ -276,17 +279,18 @@ public partial class MainWindow : Window
         {
             switch (e.Key)
             {
-                case Key.N: NewDocument(); break;
-                case Key.O: OpenDocument(); break;
-                case Key.S: SaveDocument(); break;
-                case Key.Z: editor.Undo(); break;
-                case Key.Enter: AddCue(); break;
+                case Key.N: NewActiveDocument(); break;
+                case Key.O: OpenActiveDocument(); break;
+                case Key.S: SaveActiveDocument(); break;
+                case Key.Z when !IsVoiceoverActive || e.OriginalSource is not TextBoxBase:
+                    UndoActiveDocument(); break;
+                case Key.Enter when !IsVoiceoverActive: AddCue(); break;
                 default: return;
             }
         }
         else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
         {
-            SaveDocument(saveAs: true);
+            SaveActiveDocument(saveAs: true);
         }
         else if (modifiers == ModifierKeys.None && e.Key == Key.Space && SoundPanel.CanTogglePlayback &&
                  e.OriginalSource is not (ButtonBase or TextBoxBase { IsReadOnly: false }))

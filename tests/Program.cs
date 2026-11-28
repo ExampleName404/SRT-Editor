@@ -16,7 +16,12 @@ internal static class Program
             ("Audio loading", AudioLoadTests.Run),
             ("Audio keyboard and seek input", AudioUiTests.Run),
             ("Transcription audio", TranscriptionAudioTests.Run),
-            ("Transcription draft", TranscriptionDraftTests.Run)
+            ("Transcription draft", TranscriptionDraftTests.Run),
+            ("Voiceover cue timing", VoiceoverCueBuilderTests.Run),
+            ("Voiceover text editing", VoiceoverTextTests.Run),
+            ("Automatic voiceover boundaries", VoiceoverAutoSplitTests.Run),
+            ("Voiceover documents and tabs", VoiceoverDocumentTests.Run),
+            ("Whisper model cache", WhisperModelTests.Run)
         ];
         int failed = 0;
         foreach (var suite in suites)

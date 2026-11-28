@@ -195,13 +195,16 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
         Load([], null, SrtFormat.Default, "Создан новый документ.");
     }
 
-    internal void NewTranscription(Cue[] cues)
+    internal void ApplyVoiceoverCues(Cue[] cues)
     {
-        New();
         Remember();
+        cues = CueComparison.ReuseIds(cues, Capture());
         Restore(cues, 0);
         Changed();
-        Status = $"Распознано блоков: {cues.Length}. Черновик готов к проверке.";
+        int untimed = cues.Count(cue => cue.Start.Length == 0 || cue.End.Length == 0);
+        Status = untimed > 0
+            ? $"Создано блоков: {cues.Length}. Заполните тайминги в {untimed} из них."
+            : $"Создано блоков: {cues.Length}. Проверьте текст и тайминги.";
     }
 
     public void Open(string path)

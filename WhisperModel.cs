@@ -4,39 +4,101 @@ using System.Security.Cryptography;
 
 namespace SrtEditor;
 
+internal sealed record WhisperModelInfo(string Id, string Name, long Size, string Sha256, string Description)
+{
+    private const long BytesPerMebibyte = 1024 * 1024;
+
+    public string FileName => $"ggml-{Id}.bin";
+    public string DisplaySize => $"{(Size + BytesPerMebibyte - 1) / BytesPerMebibyte} МиБ";
+}
+
 internal static class WhisperModel
 {
-    private const long Size = 147_951_465;
-    private const string Sha256 = "60ED5BC3DD14EEA856493D334349B405782DDCAF0028D4B5DF4088345FBA2EFE";
-    private static readonly Uri DownloadUri = new("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin");
+    private static readonly WhisperModelInfo BaseModel = new("base", "Base", 147_951_465,
+        "60ED5BC3DD14EEA856493D334349B405782DDCAF0028D4B5DF4088345FBA2EFE", "Баланс скорости и качества");
+
+    public static IReadOnlyList<WhisperModelInfo> Catalog { get; } = Array.AsReadOnly<WhisperModelInfo>(
+    [
+        new("tiny", "Tiny", 77_691_713,
+            "BE07E048E1E599AD46341C8D2A135645097A538221678B7ACDD1B1919C6E1B21", "Быстрее и компактнее"),
+        BaseModel,
+        new("small", "Small", 487_601_967,
+            "1BE3A9B2063867B937E64E2EC7483364A79917E157FA98C5D94B5C1FFFEA987B", "Обычно точнее и медленнее")
+    ]);
+
     private static readonly HttpClient Http = new();
-    private static readonly SemaphoreSlim DownloadGate = new(1);
+    private static readonly SemaphoreSlim FileGate = new(1);
 
-    public static async Task<string> GetPathAsync(IProgress<TranscriptionProgress>? progress, CancellationToken cancellationToken)
+    public static WhisperModelInfo Selected
     {
-        await DownloadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        get
         {
-            string path = Path.Combine(AppContext.BaseDirectory, "cache", "models", "ggml-base.bin");
-            progress?.Report(new("Проверка модели Whisper…"));
-            if (await IsValidAsync(path, cancellationToken).ConfigureAwait(false))
-                return path;
+            string? id = EditorPreferences.ReadWhisperModelId();
+            return Catalog.FirstOrDefault(model => model.Id == id) ?? BaseModel;
+        }
+    }
 
-            string directory = Path.GetDirectoryName(path)!;
-            Directory.CreateDirectory(directory);
-            string temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.download");
+    public static string DefaultDirectory => Path.Combine(AppContext.BaseDirectory, "cache", "models");
+
+    public static string DirectoryPath
+    {
+        get
+        {
+            string? configured = EditorPreferences.ReadWhisperModelDirectory();
             try
             {
-                await DownloadAsync(temporary, progress, cancellationToken).ConfigureAwait(false);
+                return configured is not null && Path.IsPathFullyQualified(configured)
+                    ? Path.GetFullPath(configured)
+                    : DefaultDirectory;
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return DefaultDirectory;
+            }
+        }
+    }
+
+    public static bool IsInstalled(WhisperModelInfo model) => IsInstalled(model, DirectoryPath);
+
+    public static bool IsInstalled(WhisperModelInfo model, string directory) =>
+        new FileInfo(Path.Combine(directory, model.FileName)) is { Exists: true } file && file.Length == model.Size;
+
+    public static async Task<string> GetPathAsync(WhisperModelInfo model, string directory,
+        IProgress<TranscriptionProgress>? progress, CancellationToken cancellationToken)
+    {
+        await FileGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            string path = Path.Combine(directory, model.FileName);
+            progress?.Report(new($"Проверка Whisper {model.Name}…"));
+            if (await IsValidAsync(path, model, cancellationToken).ConfigureAwait(false))
+                return path;
+
+            if (File.Exists(path))
+                throw new IOException($"Файл «{model.FileName}» в выбранной папке отличается от модели Whisper. Выберите другую папку или переместите этот файл.");
+
+            Directory.CreateDirectory(directory);
+            string temporary = Path.Combine(directory, $"{Guid.NewGuid():N}.download");
+            bool ownsTemporary = false;
+            try
+            {
+                await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                    bufferSize: 128 * 1024, useAsync: true))
+                {
+                    ownsTemporary = true;
+                    await DownloadAsync(model, output, progress, cancellationToken).ConfigureAwait(false);
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    File.Move(temporary, path, overwrite: true);
+                    File.Move(temporary, path);
+                    ownsTemporary = false;
                 }
                 catch (IOException)
                 {
                     // Another editor process may have finished downloading the same model.
-                    if (!await IsValidAsync(path, cancellationToken).ConfigureAwait(false))
+                    if (!await IsValidAsync(path, model, cancellationToken).ConfigureAwait(false))
                         throw;
                 }
 
@@ -44,52 +106,77 @@ internal static class WhisperModel
             }
             finally
             {
-                try { File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                if (ownsTemporary)
+                {
+                    try { File.Delete(temporary); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             }
         }
         finally
         {
-            DownloadGate.Release();
+            FileGate.Release();
         }
     }
 
-    private static async Task DownloadAsync(string destination, IProgress<TranscriptionProgress>? progress,
-        CancellationToken cancellationToken)
+    public static async Task<bool> RemoveAsync(WhisperModelInfo model, string directory, CancellationToken cancellationToken)
     {
-        const string message = "Скачивание модели Whisper (142 МиБ)…";
-        progress?.Report(new(message, 0));
+        await FileGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var response = await Http.GetAsync(DownloadUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            string path = Path.Combine(directory, model.FileName);
+            if (!await IsValidAsync(path, model, cancellationToken).ConfigureAwait(false))
+                return false;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Delete(path);
+            return true;
+        }
+        finally
+        {
+            FileGate.Release();
+        }
+    }
+
+    private static async Task DownloadAsync(WhisperModelInfo model, Stream output,
+        IProgress<TranscriptionProgress>? progress, CancellationToken cancellationToken)
+    {
+        string message = $"Скачивание Whisper {model.Name} ({model.DisplaySize})…";
+        progress?.Report(new(message, 0));
+        using var connection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var readTimeout = TimeSpan.FromSeconds(60);
+        connection.CancelAfter(readTimeout);
+        try
+        {
+            var uri = new Uri($"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{model.FileName}");
+            using var response = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, connection.Token)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength is long announced && announced != Size)
+            if (response.Content.Headers.ContentLength is long announced && announced != model.Size)
                 throw new InvalidDataException("Сервер вернул модель неожиданного размера.");
 
-            await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None,
-                bufferSize: 128 * 1024, useAsync: true);
+            await using var input = await response.Content.ReadAsStreamAsync(connection.Token).ConfigureAwait(false);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[128 * 1024];
             long written = 0;
             int previousPercent = 0;
             int read;
-            while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
+            while ((read = await input.ReadAsync(buffer, connection.Token).ConfigureAwait(false)) != 0)
             {
                 written += read;
-                if (written > Size)
+                if (written > model.Size)
                     throw new InvalidDataException("Сервер вернул модель неожиданного размера.");
 
                 hash.AppendData(buffer, 0, read);
                 await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                int percent = (int)(100 * written / Size);
+                connection.CancelAfter(readTimeout);
+                int percent = (int)(100 * written / model.Size);
                 if (percent != previousPercent)
                     progress?.Report(new(message, previousPercent = percent));
             }
 
-            if (written != Size || Convert.ToHexString(hash.GetHashAndReset()) != Sha256)
+            if (written != model.Size || Convert.ToHexString(hash.GetHashAndReset()) != model.Sha256)
                 throw new InvalidDataException("Скачанная модель повреждена. Попробуйте ещё раз.");
         }
         catch (HttpRequestException exception)
@@ -102,14 +189,14 @@ internal static class WhisperModel
         }
     }
 
-    private static async Task<bool> IsValidAsync(string path, CancellationToken cancellationToken)
+    private static async Task<bool> IsValidAsync(string path, WhisperModelInfo model, CancellationToken cancellationToken)
     {
         try
         {
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
                 bufferSize: 128 * 1024, useAsync: true);
-            return stream.Length == Size &&
-                Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)) == Sha256;
+            return stream.Length == model.Size &&
+                Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)) == model.Sha256;
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {

@@ -55,23 +55,30 @@
             </Grid.ColumnDefinitions>
             <StackPanel Margin="0,0,18,0">
                 <TextBlock Text="SRT Editor" FontSize="26" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding FileLabel}" Style="{StaticResource Caption}" Margin="0,2,0,0"
+                <TextBlock x:Name="SubtitleFileLabel" Text="{Binding FileLabel}" Style="{StaticResource Caption}" Margin="0,2,0,0"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}" />
+                <TextBlock x:Name="VoiceoverFileLabel" Style="{StaticResource Caption}" Margin="0,2,0,0"
+                           TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="Новый" Click="New_Click" ToolTip="Ctrl+N" Margin="0,0,6,0" />
                 <Button Content="Открыть…" Click="Open_Click" ToolTip="Ctrl+O" Margin="0,0,6,0" />
                 <Button Content="Сохранить" Click="Save_Click" ToolTip="Ctrl+S" Margin="0,0,6,0" />
                 <Button Content="Сохранить как…" Click="SaveAs_Click" ToolTip="Ctrl+Shift+S" Margin="0,0,14,0" />
-                <Button Content="Отменить" Click="Undo_Click" IsEnabled="{Binding CanUndo}"
+                <Button x:Name="SubtitleUndo" Content="Отменить" Click="Undo_Click" IsEnabled="{Binding CanUndo}"
                         ToolTip="Ctrl+Z" Margin="0,0,14,0" />
-                <Button Content="Версии…" Click="Versions_Click" IsEnabled="{Binding HasFile}"
+                <Button x:Name="VoiceoverUndo" Content="Отменить" Click="Undo_Click" Visibility="Collapsed"
+                        ToolTip="Ctrl+Z" Margin="0,0,14,0" />
+                <Button x:Name="SubtitleVersions" Content="Версии…" Click="Versions_Click" IsEnabled="{Binding HasFile}"
                         ToolTip="Посмотреть локальные версии файла" Margin="0,0,6,0" />
                 <Button Content="Настройки…" Click="Settings_Click" />
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="1">
+        <TabControl x:Name="EditorTabs" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                    Padding="0" SelectionChanged="EditorTabs_SelectionChanged">
+            <TabItem x:Name="SubtitlesTab" Header="Субтитры">
+        <Grid Margin="0,6,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.55*" MinWidth="545" />
                 <ColumnDefinition Width="14" />
@@ -255,6 +262,12 @@
             </Border>
         </Grid>
 
+            </TabItem>
+            <TabItem x:Name="VoiceoverTab" Header="Текст озвучки">
+                <local:VoiceoverTextPanel x:Name="VoiceoverPanel" Margin="0,6,0,0" />
+            </TabItem>
+        </TabControl>
+
         <Button x:Name="AudioDisclosure" Grid.Row="2" HorizontalAlignment="Left" Margin="0,6,0,4"
                 MinHeight="26" Width="126" Padding="8,2" Content="Показать аудио" Click="ToggleAudioPanel_Click" />
         <GridSplitter x:Name="AudioSplitter" Grid.Row="2" Visibility="Collapsed" Margin="134,6,0,4"
@@ -308,8 +321,9 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" Text="{Binding Validation}" Foreground="{StaticResource Warning}"
+            <TextBlock x:Name="SubtitleStatus" Text="{Binding Status}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="VoiceoverStatus" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+            <TextBlock x:Name="SubtitleValidation" Grid.Column="1" Text="{Binding Validation}" Foreground="{StaticResource Warning}"
                        FontSize="12" Margin="12,0,0,0" />
         </Grid>
     </Grid>

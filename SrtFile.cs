@@ -30,12 +30,17 @@ internal static class SrtFile
 
     public static SrtDocument Read(string path)
     {
-        var bytes = File.ReadAllBytes(path);
-        var (text, encoding) = Decode(bytes);
+        var (text, encoding, fingerprint) = ReadText(path);
         var firstNewLine = NewLines.Match(text);
         string newLine = firstNewLine.Success ? firstNewLine.Value : SrtFormat.Default.NewLine;
-        return new SrtDocument(Parse(text), new SrtFormat(encoding, newLine),
-            Convert.ToHexString(SHA256.HashData(bytes)));
+        return new SrtDocument(Parse(text), new SrtFormat(encoding, newLine), fingerprint);
+    }
+
+    internal static (string Text, Encoding Encoding, string Fingerprint) ReadText(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var (text, encoding) = Decode(bytes);
+        return (text, encoding, Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     public static string Render(IReadOnlyList<Cue> cues, string newLine)
@@ -111,7 +116,11 @@ internal static class SrtFile
         if (cues.Any(cue => HasAmbiguousCueText(cue.Text)))
             throw new FormatException("Пустая строка перед номером и таймингом внутри текста создаёт лишний блок SRT.");
 
-        string contents = Render(cues, format.NewLine);
+        return WriteText(path, Render(cues, format.NewLine), format.Encoding, expectedFingerprint);
+    }
+
+    internal static string WriteText(string path, string contents, Encoding encoding, string? expectedFingerprint)
+    {
         string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         string temporary = Path.Combine(directory, Path.GetRandomFileName());
         bool ownsTemporary = false;
@@ -121,7 +130,7 @@ internal static class SrtFile
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
             {
                 ownsTemporary = true;
-                using (var writer = new StreamWriter(stream, format.Encoding, leaveOpen: true))
+                using (var writer = new StreamWriter(stream, encoding, leaveOpen: true))
                     writer.Write(contents);
                 stream.Flush(flushToDisk: true);
                 stream.Position = 0;
@@ -163,7 +172,7 @@ internal static class SrtFile
             }
 
             using var original = OpenUnchanged(path, expectedFingerprint);
-            string recovery = Path.Combine(Path.GetDirectoryName(temporary)!, $"srt-recovery-{Guid.NewGuid():N}.srt");
+            string recovery = Path.Combine(Path.GetDirectoryName(temporary)!, $"srt-recovery-{Guid.NewGuid():N}{Path.GetExtension(path)}");
             try
             {
                 File.Replace(temporary, path, recovery);

@@ -28,16 +28,16 @@ internal static class TranscriptionService
         }
     }
 
-    public static Task<Cue[]> TranscribeAsync(string audioPath, string language, IProgress<TranscriptionProgress>? progress,
-        CancellationToken cancellationToken) =>
-        Task.Run(() => RecognizeAsync(audioPath, language, progress, cancellationToken), cancellationToken);
+    public static Task<Cue[]> TranscribeAsync(string audioPath, string language, WhisperModelInfo choice,
+        string modelDirectory, IProgress<TranscriptionProgress>? progress, CancellationToken cancellationToken) =>
+        Task.Run(() => RecognizeAsync(audioPath, language, choice, modelDirectory, progress, cancellationToken), cancellationToken);
 
-    private static async Task<Cue[]> RecognizeAsync(string audioPath, string language, IProgress<TranscriptionProgress>? progress,
-        CancellationToken cancellationToken)
+    private static async Task<Cue[]> RecognizeAsync(string audioPath, string language, WhisperModelInfo choice,
+        string modelDirectory, IProgress<TranscriptionProgress>? progress, CancellationToken cancellationToken)
     {
         progress?.Report(new("Открытие аудио…"));
         using var audio = await TranscriptionAudio.OpenAsync(audioPath, cancellationToken).ConfigureAwait(false);
-        string model = await WhisperModel.GetPathAsync(progress, cancellationToken).ConfigureAwait(false);
+        string model = await WhisperModel.GetPathAsync(choice, modelDirectory, progress, cancellationToken).ConfigureAwait(false);
         progress?.Report(new("Запуск Whisper…"));
         using var factory = WhisperFactory.FromPath(model);
         const string running = "Распознавание речи…";

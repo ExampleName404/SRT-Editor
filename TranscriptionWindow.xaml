@@ -12,8 +12,7 @@
             <ComboBoxItem Content="Русский" Tag="ru" />
             <ComboBoxItem Content="Определить автоматически" Tag="auto" />
         </ComboBox>
-        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,12"
-                   Text="Аудио обрабатывается на этом компьютере. Если модели ещё нет, редактор загрузит её при запуске распознавания (около 142 МиБ)." />
+        <TextBlock x:Name="ModelInfo" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,12" />
         <TextBlock x:Name="Status" Style="{StaticResource Caption}" TextWrapping="Wrap" Visibility="Collapsed"
                    AutomationProperties.LiveSetting="Polite" />
         <ProgressBar x:Name="ProgressBar" Height="6" Minimum="0" Maximum="100" Margin="0,8,0,0" Visibility="Collapsed"

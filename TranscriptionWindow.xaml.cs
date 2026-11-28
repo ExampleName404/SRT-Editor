@@ -9,14 +9,21 @@ namespace SrtEditor;
 public partial class TranscriptionWindow : Window
 {
     private readonly string audioPath;
+    private readonly WhisperModelInfo model;
+    private readonly string modelDirectory;
     private CancellationTokenSource? request;
 
     internal TranscriptionWindow(string audioPath)
     {
         this.audioPath = audioPath;
+        model = WhisperModel.Selected;
+        modelDirectory = WhisperModel.DirectoryPath;
         InitializeComponent();
         AudioName.Text = Path.GetFileName(audioPath);
         AudioName.ToolTip = audioPath;
+        ModelInfo.Text = WhisperModel.IsInstalled(model, modelDirectory)
+            ? $"Модель Whisper {model.Name} установлена. Аудио обрабатывается на этом компьютере."
+            : $"При запуске редактор скачает модель Whisper {model.Name} ({model.DisplaySize}). Аудио обрабатывается на этом компьютере.";
     }
 
     internal Cue[]? Result { get; private set; }
@@ -44,7 +51,7 @@ public partial class TranscriptionWindow : Window
 
         try
         {
-            var cues = await TranscriptionService.TranscribeAsync(audioPath, language, progress, operation.Token);
+            var cues = await TranscriptionService.TranscribeAsync(audioPath, language, model, modelDirectory, progress, operation.Token);
             if (!operation.IsCancellationRequested)
             {
                 if (cues.Length > 0)
