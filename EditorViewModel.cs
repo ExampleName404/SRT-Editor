@@ -454,6 +454,7 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
 
     public void CopyPreviousEnd(CueRow row)
     {
+        FlushPendingEdits();
         EndEdit();
         int index = Rows.IndexOf(row);
         if (index <= 0)
@@ -479,7 +480,11 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
 
     public void FillEnds()
     {
+        FlushPendingEdits();
         EndEdit();
+        if (Rows.Count <= 1)
+            return;
+
         var current = Capture();
         var (updated, errors) = CueTiming.FillEnds(current);
         if (errors.Count > 0)

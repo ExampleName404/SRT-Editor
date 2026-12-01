@@ -9,6 +9,7 @@ internal static class TranscriptionDraftTests
         CheckDraftRanges();
         CheckBoundaryOverlap();
         CheckTextWrapping();
+        CheckChunkOwnership();
     }
 
     private static void CheckDraftRanges()
@@ -70,6 +71,31 @@ internal static class TranscriptionDraftTests
                    string.Join(' ', lines) == speech, "Word wrapping keeps grapheme clusters and uses readable lines.");
         Check.True(draft.Length == 2 && draft[0].End == "00:00:01,200" &&
                    !SrtFile.HasAmbiguousCueText(draft[1].Text), "Wrapping preserves timestamps and cannot create a phantom SRT block.");
+    }
+
+    private static void CheckChunkOwnership()
+    {
+        const int rate = TranscriptionAudio.SampleRate;
+        var single = new TranscriptionAudioChunk(new float[10 * rate], 0, 0, 10 * rate);
+        Check.True(single.IsLastChunk, "A single chunk with no trailing overlap is the last chunk.");
+        Check.True(TranscriptionService.BelongsToChunk(single, TimeSpan.FromSeconds(9.5), TimeSpan.FromSeconds(10.8)),
+            "The final chunk keeps a trailing utterance even when Whisper overshoots the end of the audio.");
+        Check.True(!TranscriptionService.BelongsToChunk(single, TimeSpan.FromSeconds(10.0), TimeSpan.FromSeconds(10.5)),
+            "A segment starting at or past the end of the recording is still excluded.");
+
+        var first = new TranscriptionAudioChunk(new float[12 * rate], 0, 0, 10 * rate);
+        Check.True(!first.IsLastChunk, "A chunk with trailing overlap is followed by another chunk.");
+        Check.True(TranscriptionService.BelongsToChunk(first, TimeSpan.FromSeconds(9.0), TimeSpan.FromSeconds(10.4)),
+            "An intermediate chunk claims segments whose midpoint falls before the cut.");
+        Check.True(!TranscriptionService.BelongsToChunk(first, TimeSpan.FromSeconds(9.5), TimeSpan.FromSeconds(10.8)),
+            "An intermediate chunk leaves segments past the cut to the following chunk.");
+
+        var last = new TranscriptionAudioChunk(new float[5 * rate], 8 * rate, 10 * rate, 13 * rate);
+        Check.True(last.IsLastChunk, "The final chunk starts with leading overlap and ends at the recording length.");
+        Check.True(!TranscriptionService.BelongsToChunk(last, TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(1.5)),
+            "The final chunk skips segments that belong to the previous chunk.");
+        Check.True(TranscriptionService.BelongsToChunk(last, TimeSpan.FromSeconds(4.6), TimeSpan.FromSeconds(5.8)),
+            "The final chunk keeps an overshooting final segment after a leading overlap.");
     }
 
     private static RecognizedSegment Segment(double start, double end, string text) =>

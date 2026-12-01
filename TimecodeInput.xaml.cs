@@ -32,6 +32,7 @@ public partial class TimecodeInput : UserControl
         {
             part.TextChanged += Part_TextChanged;
             part.LostKeyboardFocus += Part_LostKeyboardFocus;
+            part.PreviewKeyDown += Part_PreviewKeyDown;
             part.PreviewTextInput += Part_PreviewTextInput;
             DataObject.AddPastingHandler(part, Part_Pasting);
         }
@@ -125,6 +126,12 @@ public partial class TimecodeInput : UserControl
         }
     }
 
+    private void Part_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space)
+            e.Handled = true;
+    }
+
     private void Part_PreviewTextInput(object sender, TextCompositionEventArgs e) => e.Handled = !e.Text.All(char.IsAsciiDigit);
 
     private void Part_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -136,7 +143,7 @@ public partial class TimecodeInput : UserControl
 
     private void Part_Pasting(object sender, DataObjectPastingEventArgs e)
     {
-        if (e.DataObject.GetData(DataFormats.UnicodeText) is not string text || !text.All(char.IsAsciiDigit))
+        if (e.DataObject.GetData(DataFormats.UnicodeText) is not string text || text.Length == 0 || !text.All(char.IsAsciiDigit))
             e.CancelCommand();
     }
 

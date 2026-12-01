@@ -282,7 +282,7 @@ public partial class MainWindow : Window
                 case Key.N: NewActiveDocument(); break;
                 case Key.O: OpenActiveDocument(); break;
                 case Key.S: SaveActiveDocument(); break;
-                case Key.Z when !IsVoiceoverActive || e.OriginalSource is not TextBoxBase:
+                case Key.Z when e.OriginalSource is not TextBoxBase { IsReadOnly: false, IsUndoEnabled: true }:
                     UndoActiveDocument(); break;
                 case Key.Enter when !IsVoiceoverActive: AddCue(); break;
                 default: return;
@@ -328,6 +328,7 @@ public partial class MainWindow : Window
 
     private void FillEnds_Click(object sender, RoutedEventArgs e)
     {
+        RefreshPendingEdits();
         editor.FillEnds();
         ScrollToSelected();
     }
@@ -335,7 +336,10 @@ public partial class MainWindow : Window
     private void CopyPreviousEnd_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: CueRow row })
+        {
+            RefreshPendingEdits();
             editor.CopyPreviousEnd(row);
+        }
     }
 
     private void FocusTimeField(CueRow row, string field)

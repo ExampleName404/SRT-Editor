@@ -149,11 +149,29 @@ internal sealed class VersionStore(string directory)
             return 0;
 
         int count = 0;
+        Exception? failure = null;
         foreach (string entry in Directory.EnumerateFiles(DirectoryPath, "*" + VersionSuffix))
         {
-            File.Delete(entry);
-            count++;
+            try
+            {
+                File.Delete(entry);
+                count++;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failure ??= exception;
+            }
         }
+
+        foreach (string temporary in Directory.EnumerateFiles(DirectoryPath, "*.tmp"))
+        {
+            try { File.Delete(temporary); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        if (failure is not null)
+            throw failure;
 
         return count;
     }

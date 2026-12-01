@@ -27,6 +27,7 @@ internal static class AudioUiTests
 
             SpaceRespectsFocusedControls(window, panel, playback, source);
             CancelEmptyPositionClearsError(panel, source);
+            SplitTimecodeBlocksSpace(source);
         }
         finally
         {
@@ -69,6 +70,14 @@ internal static class AudioUiTests
         Check.True(RaisePreviewKey(input, source, Key.Escape) && input.Visibility == Visibility.Collapsed, "Escape closes the seek editor.");
         Check.True(error.Visibility == Visibility.Collapsed && input.ReadLocalValue(Control.BorderBrushProperty) == DependencyProperty.UnsetValue,
             "Closing the seek editor clears the validation message and border, even with an empty textbox.");
+    }
+
+    private static void SplitTimecodeBlocksSpace(HwndSource source)
+    {
+        var timecode = new TimecodeInput { Split = true, Text = "00:00:05,000" };
+        var seconds = (TextBox)timecode.FindName("SecondsInput");
+        Check.True(RaisePreviewKey(seconds, source, Key.Space) && seconds.Text == "05" && timecode.Text == "00:00:05,000",
+            "Pressing Space inside split timecode fields is blocked so the formatted value stays intact.");
     }
 
     private static void SetPlaybackReady(AudioPlayback playback)

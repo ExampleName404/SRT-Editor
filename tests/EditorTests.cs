@@ -41,6 +41,42 @@ internal static class EditorTests
         Check.True(published == 2 && !row.HasError && row.End == "2", "Undo consumes a pending refresh without a duplicate update.");
 
         ApplyingVoiceoverCuesIsUndoable();
+        CommandsFlushPendingEditsAndReuseNormalizedIds();
+    }
+
+    private static void CommandsFlushPendingEditsAndReuseNormalizedIds()
+    {
+        var editor = new EditorViewModel(new VersionStore(Path.Combine(AppContext.BaseDirectory, "unused")));
+        editor.EditRefreshRequested += () => { };
+        editor.FillEnds();
+        Check.True(editor.Status.Length == 0, "FillEnds is a no-op with fewer than two cues.");
+
+        var first = editor.Add();
+        first.Start = "5";
+        first.End = "bad";
+        var second = editor.Add();
+        second.Start = "3";
+        second.End = "6";
+
+        editor.FillEnds();
+        editor.FlushPendingEdits();
+        Check.True(first.HasError && editor.Status.Contains("Проверьте выделенные блоки", StringComparison.Ordinal),
+            "FillEnds flushes pending edits so its error highlights and status are not wiped.");
+
+        first.End = "bad";
+        editor.CopyPreviousEnd(second);
+        editor.FlushPendingEdits();
+        Check.True(editor.Status.Contains("конец блока 1", StringComparison.Ordinal),
+            "CopyPreviousEnd flushes pending edits so its status message persists.");
+
+        var reference = new Cue("00:00:05,000", "00:00:08,000", "Первая\r\nстрока");
+        var editedText = CueComparison.ReuseIds([new Cue("5", "8", "Другой текст")], [reference]);
+        Check.True(editedText[0].Id == reference.Id,
+            "ReuseIds matches cues by normalized timing even when shorthand seconds are entered.");
+
+        var editedTiming = CueComparison.ReuseIds([new Cue("6", "9", "Первая\nстрока")], [reference]);
+        Check.True(editedTiming[0].Id == reference.Id,
+            "ReuseIds matches cues by normalized text regardless of line-ending style.");
     }
 
     private static void ApplyingVoiceoverCuesIsUndoable()

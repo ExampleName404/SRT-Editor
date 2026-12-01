@@ -148,9 +148,11 @@ public partial class EditorSettingsWindow : Window
         {
             ModelStatus.Text = "Операция отменена.";
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception exception)
         {
-            ModelStatus.Text = $"Не удалось {(row.Installed ? "удалить" : "скачать")} модель. {exception.Message}";
+            ModelStatus.Text = operation.IsCancellationRequested
+                ? "Операция отменена."
+                : $"Не удалось {(row.Installed ? "удалить" : "скачать")} модель. {exception.Message}";
         }
         finally
         {

@@ -48,6 +48,17 @@ internal static class SrtDataTests
         }
 
         Check.True(SrtFile.Read(path).Fingerprint == opened.Fingerprint, "A rejected write keeps the original SRT intact.");
+
+        string spacedPath = Path.Combine(directory, "extra-blank-lines.srt");
+        File.WriteAllText(spacedPath,
+            "1\r\n00:00:01,000 --> 00:00:02,000\r\nПервая строка\r\n\r\nВторая строка\r\n\r\n\r\n" +
+            "2\r\n00:00:03,000 --> 00:00:04,000\r\nПоследняя реплика\r\n   \r\n\r\n",
+            SrtFormat.Default.Encoding);
+        var spaced = SrtFile.Read(spacedPath);
+        Check.True(spaced.Cues.Length == 2 &&
+                   spaced.Cues[0].Text == "Первая строка\r\n\r\nВторая строка" &&
+                   spaced.Cues[1].Text == "Последняя реплика",
+            "Multiple blank lines between blocks or at EOF are stripped without losing internal blank lines.");
     }
 
     private static void CheckExternalChanges(string directory)
@@ -145,6 +156,25 @@ internal static class SrtDataTests
         File.WriteAllText(newerPath, serialized[..^3]);
         Check.True(store.ReadLatest(path)?.Id == older.Id && store.Read(path).Count == 1,
             "A corrupt latest snapshot falls back to the most recent usable snapshot.");
+
+        string staleTemp = Path.Combine(store.DirectoryPath, "orphaned.tmp");
+        File.WriteAllText(staleTemp, "{}");
+        bool threw = false;
+        using (new FileStream(olderPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            try
+            {
+                store.Clear();
+            }
+            catch (IOException)
+            {
+                threw = true;
+            }
+        }
+        Check.True(threw && !File.Exists(newerPath) && !File.Exists(staleTemp) && File.Exists(olderPath),
+            "Clear deletes all accessible snapshots and orphaned .tmp files even if one file is locked.");
+        Check.True(store.Clear() == 1 && !File.Exists(olderPath),
+            "A subsequent Clear removes the remaining snapshot once unlocked.");
     }
 
     private static void AssertConflict(Action save)

@@ -171,19 +171,21 @@ internal static class SrtFile
                 return;
             }
 
-            using var original = OpenUnchanged(path, expectedFingerprint);
             string recovery = Path.Combine(Path.GetDirectoryName(temporary)!, $"srt-recovery-{Guid.NewGuid():N}{Path.GetExtension(path)}");
-            try
+            using (OpenUnchanged(path, expectedFingerprint))
             {
-                File.Replace(temporary, path, recovery);
-            }
-            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-            {
-                throw new ExternalSrtChangeException(path, File.Exists(recovery) ? recovery : null);
-            }
-            catch (Exception exception) when ((exception is IOException or UnauthorizedAccessException) && File.Exists(recovery))
-            {
-                throw new IOException($"Не удалось заменить файл. Копия прежней версии находится в «{recovery}».", exception);
+                try
+                {
+                    File.Replace(temporary, path, recovery);
+                }
+                catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    throw new ExternalSrtChangeException(path, File.Exists(recovery) ? recovery : null);
+                }
+                catch (Exception exception) when ((exception is IOException or UnauthorizedAccessException) && File.Exists(recovery))
+                {
+                    throw new IOException($"Не удалось заменить файл. Копия прежней версии находится в «{recovery}».", exception);
+                }
             }
 
             // A different application can atomically rename a file without sharing our mutex.
@@ -239,8 +241,7 @@ internal static class SrtFile
             }
 
             int textEnd = line;
-            if (textEnd > textStart &&
-                (line < lines.Length ? string.IsNullOrWhiteSpace(lines[textEnd - 1]) : lines[textEnd - 1].Length == 0))
+            while (textEnd > textStart && string.IsNullOrWhiteSpace(lines[textEnd - 1]))
                 textEnd--;
 
             cues.Add(new Cue(SubtitleTime.Format(start), SubtitleTime.Format(end),

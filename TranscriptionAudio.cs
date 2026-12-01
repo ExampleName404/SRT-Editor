@@ -5,7 +5,10 @@ using NAudio.Wave.SampleProviders;
 namespace SrtEditor;
 
 internal readonly record struct TranscriptionAudioChunk(float[] Samples, long StartSample, long ContentStartSample,
-    long ContentEndSample);
+    long ContentEndSample)
+{
+    public bool IsLastChunk => ContentEndSample == StartSample + Samples.Length;
+}
 
 internal sealed class TranscriptionAudio : IDisposable
 {

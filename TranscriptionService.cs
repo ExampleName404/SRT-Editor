@@ -73,10 +73,7 @@ internal static class TranscriptionService
             decodedSamples = chunk.ContentEndSample;
             await foreach (var segment in processor.ProcessAsync(chunk.Samples, cancellationToken).ConfigureAwait(false))
             {
-                // Samples shared by adjacent chunks give the model context around the cut.
-                // Each recognized fragment belongs to the chunk containing its midpoint.
-                double midpoint = chunk.StartSample + (segment.Start.TotalSeconds + segment.End.TotalSeconds) * SampleRate / 2;
-                if (midpoint >= chunk.ContentStartSample && midpoint < chunk.ContentEndSample)
+                if (BelongsToChunk(chunk, segment.Start, segment.End))
                 {
                     var offset = TimeSpan.FromTicks(chunk.StartSample * (TimeSpan.TicksPerSecond / SampleRate));
                     segments.Add(new(offset + segment.Start, offset + segment.End, segment.Text));
@@ -88,5 +85,20 @@ internal static class TranscriptionService
         var draft = TranscriptionDraft.Create(segments, (long)Math.Ceiling(decodedSamples * 1000.0 / SampleRate));
         progress?.Report(new(running, 100));
         return draft;
+    }
+
+    // Samples shared by adjacent chunks give the model context around the cut.
+    // Intermediate chunks claim fragments by midpoint; the final chunk keeps trailing fragments
+    // even when Whisper reports an end timestamp past the actual audio length.
+    internal static bool BelongsToChunk(TranscriptionAudioChunk chunk, TimeSpan start, TimeSpan end)
+    {
+        double startSample = chunk.StartSample + start.TotalSeconds * SampleRate;
+        double midpoint = chunk.StartSample + (start.TotalSeconds + end.TotalSeconds) * SampleRate / 2;
+        if (midpoint < chunk.ContentStartSample)
+            return false;
+
+        return chunk.IsLastChunk
+            ? startSample < chunk.ContentEndSample
+            : midpoint < chunk.ContentEndSample;
     }
 }

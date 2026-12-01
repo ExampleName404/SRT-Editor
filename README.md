@@ -193,15 +193,17 @@ dotnet publish .\SrtEditor.csproj -c Release -r win-x64 --self-contained true `
 
 | Файл | Назначение |
 | --- | --- |
-| [MainWindow.xaml](MainWindow.xaml) и [MainWindow.xaml.cs](MainWindow.xaml.cs) | Главное окно, команды, перетаскивание и предпросмотр |
+| [MainWindow.xaml](MainWindow.xaml), [MainWindow.xaml.cs](MainWindow.xaml.cs) и [MainWindow.Voiceover.cs](MainWindow.Voiceover.cs) | Главное окно, вкладка текста озвучки, команды, перетаскивание и предпросмотр |
 | [EditorViewModel.cs](EditorViewModel.cs) | Состояние документа, редактирование, отмена и операции с версиями |
 | [SrtFile.cs](SrtFile.cs) | Чтение и запись SRT, кодировки и переносы строк |
-| [Cue.cs](Cue.cs) и [CueTiming.cs](CueTiming.cs) | Модель реплики, чтение времени, заполнение и проверка интервалов |
+| [Cue.cs](Cue.cs), [CueTiming.cs](CueTiming.cs) и [TimecodeInput.xaml](TimecodeInput.xaml) | Модель реплики, чтение времени, единый/раздельный ввод, заполнение и проверка интервалов |
 | [CueComparison.cs](CueComparison.cs), [InlineDiff.cs](InlineDiff.cs) и [InlinePreview.cs](InlinePreview.cs) | Сопоставление блоков, сравнение символов и подсветка в предпросмотре |
 | [AudioPanel.xaml](AudioPanel.xaml), [AudioPlayback.cs](AudioPlayback.cs) и [SubtitlePlaybackTrack.cs](SubtitlePlaybackTrack.cs) | Панель аудио, управление воспроизведением и поиск реплик по позиции записи |
-| [AudioWaveform.cs](AudioWaveform.cs) и [WaveformView.cs](WaveformView.cs) | Построение и отрисовка звуковой волны |
-| [OggAudio.cs](OggAudio.cs) | Декодирование Ogg Vorbis и Ogg Opus для плеера |
-| [VersionStore.cs](VersionStore.cs) | Сохранение и чтение снимков в локальном кэше |
+| [AudioWaveform.cs](AudioWaveform.cs), [WaveformView.cs](WaveformView.cs) и [WaveformViewport.cs](WaveformViewport.cs) | Построение, масштабирование и отрисовка звуковой волны |
+| [OggAudio.cs](OggAudio.cs) и [OggPcmBuffer.cs](OggPcmBuffer.cs) | Потоковое декодирование Ogg Vorbis и Ogg Opus для плеера |
+| [TranscriptionService.cs](TranscriptionService.cs), [TranscriptionAudio.cs](TranscriptionAudio.cs), [TranscriptionDraft.cs](TranscriptionDraft.cs), [TranscriptionWindow.xaml](TranscriptionWindow.xaml) и [WhisperModel.cs](WhisperModel.cs) | Офлайн-распознавание речи Whisper, подготовка аудио, черновик и управление моделями |
+| [VoiceoverDocument.cs](VoiceoverDocument.cs), [VoiceoverText.cs](VoiceoverText.cs), [VoiceoverAutoSplit.cs](VoiceoverAutoSplit.cs), [VoiceoverCueBuilder.cs](VoiceoverCueBuilder.cs) и [VoiceoverTextPanel.xaml](VoiceoverTextPanel.xaml) | Редактирование текста озвучки, авторазметка границ и перенос таймингов в блоки SRT |
+| [VersionStore.cs](VersionStore.cs) и [EditorPreferences.cs](EditorPreferences.cs) | Локальный кэш снимков версий и сохранение настроек редактора |
 | [VersionHistoryWindow.xaml](VersionHistoryWindow.xaml) и [EditorSettingsWindow.xaml](EditorSettingsWindow.xaml) | Окно истории и настройки |
 | [Build/SrtBuildVersion.targets](Build/SrtBuildVersion.targets) | Резервирование номера сборки и запись версии в свойства приложения |
 

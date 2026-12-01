@@ -82,8 +82,12 @@ internal static class CueComparison
             }
         }
 
-        MatchUnique(result, pending, reference, matched, cue => cue.Text);
-        MatchUnique(result, pending, reference, matched, cue => (cue.Start, cue.End));
+        MatchUnique(result, pending, reference, matched, cue => SrtFile.Normalize(cue).Text);
+        MatchUnique(result, pending, reference, matched, cue =>
+        {
+            var normalized = SrtFile.Normalize(cue);
+            return (normalized.Start, normalized.End);
+        });
         foreach (int index in pending)
         {
             if (matched.Contains(result[index].Id))
