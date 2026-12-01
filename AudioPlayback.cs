@@ -287,10 +287,20 @@ internal sealed class AudioPlayback : ObservableModel
         waveformRequest = null;
         previousWaveform?.Cancel();
         ReleaseOutput();
-        audio?.Dispose();
+        var source = audio;
         audio = null;
-        ogg?.Dispose();
+        var buffer = ogg;
         ogg = null;
+        if (source is not null)
+        {
+            try { source.Dispose(); }
+            catch (Exception) { }
+        }
+        if (buffer is not null)
+        {
+            try { buffer.Dispose(); }
+            catch (Exception) { }
+        }
         scrubOrigin = null;
         Waveform = null;
         WaveformMessage = "";
@@ -351,19 +361,40 @@ internal sealed class AudioPlayback : ObservableModel
         if (run is null)
             return;
 
-        run.Cancel();
-        player!.PlaybackStopped -= playbackStopped;
+        var output = player;
+        var stopped = playbackStopped;
         playbackStopped = null;
-        player.Stop();
-        run.Dispose();
+        try
+        {
+            run.Cancel();
+            if (output is not null)
+            {
+                if (stopped is not null)
+                    output.PlaybackStopped -= stopped;
+                output.Stop();
+            }
+        }
+        catch (Exception)
+        {
+            // Audio device may have been disconnected; ReleaseOutput will discard the player.
+        }
+        finally
+        {
+            run.Dispose();
+        }
     }
 
     private void ReleaseOutput()
     {
         StopOutput();
-        player?.Dispose();
+        var output = player;
         player = null;
         volumeProvider = null;
+        if (output is null)
+            return;
+
+        try { output.Dispose(); }
+        catch (Exception) { }
     }
 
     private void FailOutput(string details)

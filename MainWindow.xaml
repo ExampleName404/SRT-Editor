@@ -95,24 +95,24 @@
                            TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <!-- Document Actions Floating Glass Pill Cluster -->
-                <Border CornerRadius="20" Padding="4" Margin="0,0,10,0"
-                        Background="{StaticResource GlassChromeFill}"
-                        BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
-                        Effect="{StaticResource GlassPillShadow}">
-                    <StackPanel Orientation="Horizontal">
+                <!-- Document Actions Floating Glass Pill Cluster (shadow isolated on sibling Border) -->
+                <Grid Margin="0,0,10,0">
+                    <Border CornerRadius="20" Background="{StaticResource GlassChromeFill}"
+                            BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
+                            Effect="{StaticResource GlassPillShadow}" IsHitTestVisible="False" />
+                    <StackPanel Orientation="Horizontal" Margin="4">
                         <Button Content="Новый" Click="New_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+N" />
                         <Button Content="Открыть…" Click="Open_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+O" />
                         <Button Content="Сохранить" Click="Save_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+S" />
                         <Button Content="Сохранить как…" Click="SaveAs_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+Shift+S" />
                     </StackPanel>
-                </Border>
-                <!-- History & Utility Floating Glass Pill Cluster -->
-                <Border CornerRadius="20" Padding="4"
-                        Background="{StaticResource GlassChromeFill}"
-                        BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
-                        Effect="{StaticResource GlassPillShadow}">
-                    <StackPanel Orientation="Horizontal">
+                </Grid>
+                <!-- History & Utility Floating Glass Pill Cluster (shadow isolated on sibling Border) -->
+                <Grid>
+                    <Border CornerRadius="20" Background="{StaticResource GlassChromeFill}"
+                            BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
+                            Effect="{StaticResource GlassPillShadow}" IsHitTestVisible="False" />
+                    <StackPanel Orientation="Horizontal" Margin="4">
                         <Button x:Name="SubtitleUndo" Content="Отменить" Click="Undo_Click" Style="{StaticResource ToolbarGlassButton}"
                                 IsEnabled="{Binding CanUndo}" ToolTip="Ctrl+Z" />
                         <Button x:Name="VoiceoverUndo" Content="Отменить" Click="Undo_Click" Style="{StaticResource ToolbarGlassButton}"
@@ -121,7 +121,7 @@
                                 IsEnabled="{Binding HasFile}" ToolTip="Посмотреть локальные версии файла" />
                         <Button Content="Настройки…" Click="Settings_Click" Style="{StaticResource ToolbarGlassButton}" />
                     </StackPanel>
-                </Border>
+                </Grid>
             </StackPanel>
         </Grid>
 

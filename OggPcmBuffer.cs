@@ -39,8 +39,17 @@ internal sealed class OggPcmBuffer : IDisposable
         try
         {
             OggAudio.Decode(path, Start, Append);
-            if (written < length)
-                throw new InvalidDataException("Звуковая дорожка OGG оборвана.");
+            lock (gate)
+            {
+                if (!closed)
+                {
+                    // VBR Vorbis containers can slightly overestimate total samples; tolerate <= 1s tail variance.
+                    if (written == 0 || length - written > format.AverageBytesPerSecond)
+                        throw new InvalidDataException("Звуковая дорожка OGG оборвана.");
+                    if (written < length)
+                        length = written;
+                }
+            }
         }
         catch (Exception exception)
         {
@@ -96,12 +105,14 @@ internal sealed class OggPcmBuffer : IDisposable
 
     private int Read(long position, Span<byte> destination, CancellationToken cancellation)
     {
-        int count = (int)Math.Min(length - position, destination.Length);
         lock (gate)
         {
-            while (!closed && !finished && !cancellation.IsCancellationRequested && written - position < count)
+            while (!closed && !finished && !cancellation.IsCancellationRequested &&
+                   written - position < Math.Min(length - position, destination.Length))
                 Monitor.Wait(gate, 30);
 
+            long available = Math.Max(0, (finished ? written : length) - position);
+            int count = (int)Math.Min(available, destination.Length);
             if (closed || cancellation.IsCancellationRequested || count == 0)
                 return 0;
             if (written - position < count && failure is { } error)
@@ -117,6 +128,7 @@ internal sealed class OggPcmBuffer : IDisposable
         {
             closed = true;
             pcm?.Dispose();
+            ready.TrySetCanceled();
             Monitor.PulseAll(gate);
         }
     }

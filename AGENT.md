@@ -1,0 +1,99 @@
+# AGENT.md — Справочник по проекту SRT Editor
+
+Этот файл содержит архитектурную карту, ключевые инварианты, правила дизайн-системы и точные команды сборки/тестирования **SRT Editor**, чтобы агент мог мгновенно ориентироваться в кодовой базе без повторного полного анализа.
+
+---
+
+## 1. Обзор и стек
+
+- **Назначение:** Настольный редактор субтитров `.srt` для Windows с синхронным аудиоплеером (звуковая волна, Ogg Vorbis/Opus, WASAPI), историей версий, посимвольным inline-diff, офлайн-распознаванием речи (Whisper.net) и вкладкой подготовки текста озвучки.
+- **Платформа:** C# / WPF, `.NET 10` (`net10.0-windows`), `Nullable=enable`, `ImplicitUsings=enable`.
+- **Зависимости ([SrtEditor.csproj](SrtEditor.csproj)):**
+  - `NAudio.Wasapi` (3.3.0), `NAudio.Vorbis` (3.0.0), `Concentus.Oggfile` (1.0.7)
+  - `Whisper.net` (1.9.1), `Whisper.net.Runtime` (1.9.1)
+- **Автоверсионирование ([Build/SrtBuildVersion.targets](Build/SrtBuildVersion.targets)):** при каждой реальной сборке (`NoBuild != true`) резервирует инкрементный patch-номер в `.srt-build/1.0.txt`. При `publish` создаёт как `bin\windows-x64\SrtEditor.exe`, так и архив `SrtEditor-1.0.XX.exe`.
+
+---
+
+## 2. Карта файлов проекта
+
+### Редактор, данные и версионирование
+- `Cue.cs` — модель `Cue` и `SubtitleTime` (парсинг/форматирование секунд и `HH:MM:SS,MS`).
+- `CueTiming.cs` — валидация интервалов/пересечений и `FillEnds`.
+- `SrtFile.cs` — парсинг и сериализация SRT, кодировки (UTF-8 ± BOM, UTF-16, fallback Windows-1251), защита от внешних изменений по SHA-256 (`EnsureUnchanged`, `Commit` с `Mutex` и `File.Replace`).
+- `EditorViewModel.cs` — состояние документа, `CueRow`, отложенное обновление (`EditRefreshRequested`, 80 мс), стек отмены `Undo` (ограничен `MaxUndoSteps = 200`), команды `FillEnds`, `CopyPreviousEnd`, `ApplyVoiceoverCues`, `RestorePreviewCue`.
+- `CueComparison.cs`, `InlineDiff.cs`, `InlinePreview.cs` — сопоставление блоков по `Guid` и нормализованным ключам, посимвольный diff и раскраска `RichTextBox`.
+- `VersionStore.cs` — локальные JSON-снимки в `cache\versions`, быстрое чтение заголовка `TryReadHeader`, устойчивый `Clear()`.
+- `EditorPreferences.cs` — атомарная запись настроек в `cache\settings.json`.
+
+### Аудио и волновая форма
+- `AudioPlayback.cs` — WASAPI-воспроизведение, таймаут загрузки, синхронный вывод субтитров, отказоустойчивое `StopOutput`/`ReleaseOutput`.
+- `SubtitlePlaybackTrack.cs` — быстрый бинарный поиск активных реплик по позиции аудио.
+- `OggAudio.cs`, `OggPcmBuffer.cs` — потоковое фоновое декодирование Ogg Vorbis/Opus во временный PCM-файл с толерантностью к хвосту VBR Vorbis (`<= 1s`).
+- `AudioWaveform.cs`, `WaveformView.cs`, `WaveformViewport.cs` — расчёт пиков, zoom/pan и рендеринг звуковой волны.
+- `AudioPanel.xaml`, `AudioPanel.xaml.cs` — панель плеера, перемотка, точный ввод позиции (`PositionInput`).
+
+### Whisper и текст озвучки
+- `WhisperModel.cs` — каталог моделей (`tiny`, `base`, `small`), `HttpClient` на `SocketsHttpHandler`, загрузка и проверка SHA-256.
+- `TranscriptionAudio.cs` — приведение к mono 16 kHz с чанками по 5 минут и перекрытием 2 с.
+- `TranscriptionService.cs` — запуск `Whisper.net` (плюс поиск `whisper.dll` при single-file), `BelongsToChunk` (для `IsLastChunk` не отбрасываются сегменты с перелётом `End > Duration`).
+- `TranscriptionDraft.cs` — сборка черновика реплик, дедупликация перекрытий, перенос строк ≤ 42 графем.
+- `VoiceoverDocument.cs`, `VoiceoverText.cs`, `VoiceoverAutoSplit.cs`, `VoiceoverCueBuilder.cs` — редактирование текста, отметки `---`, авторазметка по пунктуации/паузам Whisper и перенос таймингов в блоки.
+- `VoiceoverTextPanel.xaml(.cs)`, `MainWindow.Voiceover.cs` — вкладка «Текст озвучки».
+
+### UI и тема Liquid Glass
+- `App.xaml`, `App.xaml.cs` — входная точка, глобальный `DispatcherUnhandledException` с записью в `cache\crash.log`. **Не подключает системную тему Windows!**
+- `LiquidGlassWindow.cs` — Win11 DWM Acrylic backdrop (`DWMWA_SYSTEMBACKDROP_TYPE = 3`), тёмная рамка и скругление углов с fallback для Win10.
+- `EditorTheme.xaml` — полная автономная дизайн-система **Liquid Glass** (все кисти/градиенты/тени заморожены через `po:Freeze="True"`).
+- `MainWindow.xaml(.cs)`, `TimecodeInput.xaml(.cs)`, `EditorSettingsWindow.xaml(.cs)`, `VersionHistoryWindow.xaml(.cs)`, `TranscriptionWindow.xaml(.cs)` — окна и контролы.
+- `Assets/SrtEditor.ico` — иконка в стиле Material Design 3 (7 размеров 16–256 px, прозрачные углы).
+
+---
+
+## 3. Критичные инварианты и правила разработки
+
+1. **Никаких зависимостей от темы Windows (`PresentationFramework.Fluent`)**:
+   - Все стили (`Button`, `ComboBox`, `TextBox`, `RichTextBox`, `CheckBox`, `TabControl`, `TabItem`, `ScrollBar`, `ToolTip`, `ContextMenu`, `MenuItem`, `Separator`, `ListBox`, `ProgressBar`, `Slider`) полностью определены в `EditorTheme.xaml`.
+   - `ComboBox` обязан иметь явную визуальную кнопку-бейджик справа, чтобы отличаться от текстового поля.
+2. **Производительность и чёткость ClearType**:
+   - `DropShadowEffect` разрешено вешать **только** на пустые фоновые sibling-элементы `Border` (`IsHitTestVisible="False"`), никогда на контейнеры с текстом, списками или `WaveformView`.
+   - В `Popup` и `ContextMenu` вокруг `Border` с тенью обязателен внешний `Margin`, иначе Win32 layered window обрежет тень.
+   - Все статические ресурсы (`Brush`, `DropShadowEffect`) в `EditorTheme.xaml` должны иметь `po:Freeze="True"`.
+3. **Защита от гонок и целостность тестов**:
+   - Любая команда над строками (`PrepareToSave`, `FillEnds`, `CopyPreviousEnd`) должна вызывать `FlushPendingEdits()`.
+   - У `AudioPanel.PositionInput` нельзя задавать локальный `BorderBrush` в XAML — тест `AudioUiTests.CancelEmptyPositionClearsError` проверяет `DependencyProperty.UnsetValue`.
+   - В `SrtFile.Commit` исходный `original` закрывается сразу после `File.Replace`, до `DeleteTemporary(recovery)`.
+   - В `TimecodeInput` пробел блокируется в `PreviewKeyDown` для раздельных полей `HH/MM/SS/MS`.
+
+---
+
+## 4. Окружение, сборка, тесты и публикация
+
+На текущей машине глобальный `dotnet` — 9.0, а проект требует `.NET 10 SDK`, который расположен локально:
+
+```powershell
+$env:DOTNET_ROOT = "$env:LOCALAPPDATA\Temp\nue-launcher-sdk10\10.0.404"
+$env:NUGET_PACKAGES = "$env:LOCALAPPDATA\Temp\srt-editor-cli\packages"
+```
+
+- **Чистая сборка с проверкой предупреждений:**
+  ```powershell
+  & "$env:DOTNET_ROOT\dotnet.exe" build .\tests\SrtEditor.Tests.csproj -c Release --no-restore -p:TreatWarningsAsErrors=true --no-incremental
+  ```
+- **Запуск всех 11 наборов тестов (`tests/Program.cs`):**
+  ```powershell
+  & "$env:DOTNET_ROOT\dotnet.exe" run --project .\tests\SrtEditor.Tests.csproj -c Release --no-build
+  ```
+- **Публикация автономного Windows x64 EXE:**
+  ```powershell
+  & "$env:DOTNET_ROOT\dotnet.exe" publish .\SrtEditor.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o .\bin\windows-x64
+  ```
+  (Увеличивает счётчик `.srt-build\1.0.txt` и обновляет `bin\windows-x64\SrtEditor.exe` + `SrtEditor-1.0.XX.exe`.)
+
+---
+
+## 5. Журнал ключевых доработок
+
+- **v1.0.26:** Исправлена фильтрация последнего чанка Whisper (`BelongsToChunk`), блокировка пробела в раздельном `TimecodeInput`, гонка 80 мс таймера в `FillEnds`/`CopyPreviousEnd`, обрезка множественных пустых строк в `SrtFile.Parse`, нормализация ключей в `CueComparison.ReuseIds`, перехват ошибок в `ModelAction_Click`, закрытие `original` до удаления recovery-копии, очистка `.tmp` и продолжение `VersionStore.Clear` при блокировке файла.
+- **v1.0.32–1.0.36:** Редизайн интерфейса в стиле **Apple Liquid Glass** (smoked obsidian + DWM Acrylic backdrop + SF Pro / Segoe UI Variable + капсульные кнопки + сегментированные вкладки) и новая векторная иконка Material Design 3 (`Assets/SrtEditor.ico`).
+- **Текущая ревизия:** Полное отключение `PresentationFramework.Fluent` (100% собственные стили всех контролов включая `ScrollBar`, `ToolTip`, `ContextMenu`, `MenuItem`, `ListBox`, `ComboBox` с явной кнопкой выпадающего списка и необрезанной тенью `Popup`), изоляция `DropShadowEffect` от текста/волны, защита `AudioPlayback` и `OggPcmBuffer` от сбоев устройств/хвостов VBR, лимит `Undo = 200`, `SocketsHttpHandler` для Whisper и глобальный `crash.log`.

@@ -26,8 +26,18 @@ internal static class WhisperModel
             "1BE3A9B2063867B937E64E2EC7483364A79917E157FA98C5D94B5C1FFFEA987B", "Обычно точнее и медленнее")
     ]);
 
-    private static readonly HttpClient Http = new();
+    private static readonly HttpClient Http = CreateHttpClient();
     private static readonly SemaphoreSlim FileGate = new(1);
+
+    private static HttpClient CreateHttpClient()
+    {
+        var client = new HttpClient(new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+        });
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SrtEditor/1.0");
+        return client;
+    }
 
     public static WhisperModelInfo Selected
     {

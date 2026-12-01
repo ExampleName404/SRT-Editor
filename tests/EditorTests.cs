@@ -42,6 +42,25 @@ internal static class EditorTests
 
         ApplyingVoiceoverCuesIsUndoable();
         CommandsFlushPendingEditsAndReuseNormalizedIds();
+        UndoHistoryIsBounded();
+    }
+
+    private static void UndoHistoryIsBounded()
+    {
+        var editor = new EditorViewModel(new VersionStore(Path.Combine(AppContext.BaseDirectory, "unused")));
+        int totalSteps = EditorViewModel.MaxUndoSteps + 10;
+        for (int step = 0; step < totalSteps; step++)
+            editor.Add();
+
+        int undone = 0;
+        while (editor.CanUndo)
+        {
+            editor.Undo();
+            undone++;
+        }
+
+        Check.True(undone == EditorViewModel.MaxUndoSteps && editor.Rows.Count == 10,
+            "Undo history drops only the oldest snapshots beyond MaxUndoSteps.");
     }
 
     private static void CommandsFlushPendingEditsAndReuseNormalizedIds()

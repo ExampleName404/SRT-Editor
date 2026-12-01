@@ -94,9 +94,10 @@ internal sealed class CueRow(EditorViewModel editor, Cue data) : ObservableModel
 
 internal sealed class EditorViewModel(VersionStore versionStore) : ObservableModel
 {
+    internal const int MaxUndoSteps = 200;
     private sealed record Snapshot(Cue[] Cues, int Selection);
 
-    private readonly Stack<Snapshot> undo = new();
+    private readonly LinkedList<Snapshot> undo = new();
     private Cue[] saved = [];
     private string? savedFingerprint;
     private SrtFormat format = SrtFormat.Default;
@@ -511,9 +512,10 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
     public void Undo()
     {
         EndEdit();
-        if (!undo.TryPop(out var snapshot))
+        if (undo.Last is not { Value: var snapshot })
             return;
 
+        undo.RemoveLast();
         Restore(snapshot.Cues, snapshot.Selection);
         Changed();
         Status = "Действие отменено.";
@@ -557,7 +559,9 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
     private void Remember()
     {
         EndEdit();
-        undo.Push(new Snapshot(Capture(), Selected is null ? -1 : Rows.IndexOf(Selected)));
+        undo.AddLast(new Snapshot(Capture(), Selected is null ? -1 : Rows.IndexOf(Selected)));
+        if (undo.Count > MaxUndoSteps)
+            undo.RemoveFirst();
         Notify(nameof(CanUndo));
     }
 

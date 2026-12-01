@@ -10,6 +10,24 @@ internal static class AudioLoadTests
     {
         TimeoutCancelsLoadAndAllowsReopen();
         ReopenDiscardsLateReader();
+        CloseSurvivesFailingReaderDispose();
+    }
+
+    private static void CloseSurvivesFailingReaderDispose()
+    {
+        var failing = new TestReader(2_000, throwOnDispose: true);
+        var replacement = new TestReader(1_500);
+        var playback = new AudioPlayback(TimeSpan.FromSeconds(20), (path, _) =>
+            Task.FromResult<(WaveStream, OggPcmBuffer?)>((path == "failing.wav" ? failing : replacement, null)));
+
+        playback.Open("failing.wav", []);
+        WaitUntil(() => playback.IsReady, "Failing reader opens.");
+        playback.Close();
+        Check.True(!playback.HasSource && failing.Disposed, "Close resets state cleanly even if underlying stream throws.");
+
+        playback.Open("clean.wav", []);
+        WaitUntil(() => playback.IsReady, "Playback remains usable after an audio device/stream failure.");
+        playback.Close();
     }
 
     private static void TimeoutCancelsLoadAndAllowsReopen()
@@ -105,7 +123,7 @@ internal static class AudioLoadTests
         Check.True(condition(), message);
     }
 
-    private sealed class TestReader(int milliseconds) : WaveStream
+    private sealed class TestReader(int milliseconds, bool throwOnDispose = false) : WaveStream
     {
         private volatile bool disposed;
         public bool Disposed => disposed;
@@ -118,6 +136,8 @@ internal static class AudioLoadTests
         {
             disposed = true;
             base.Dispose(disposing);
+            if (throwOnDispose)
+                throw new System.IO.IOException("Simulated audio device disconnect.");
         }
     }
 }

@@ -29,6 +29,7 @@ internal static class AudioUiTests
             CancelEmptyPositionClearsError(panel, source);
             SplitTimecodeBlocksSpace(source);
             SecondaryWindowsLoad();
+            ThemeIsSelfContainedWithoutFluent(window);
         }
         finally
         {
@@ -84,20 +85,45 @@ internal static class AudioUiTests
     private static void SecondaryWindowsLoad()
     {
         var editor = new EditorViewModel(new VersionStore(System.IO.Path.Combine(AppContext.BaseDirectory, "unused")));
-        Window[] dialogs =
-        [
-            new EditorSettingsWindow(editor),
-            new VersionHistoryWindow("sample.srt", []),
-            new TranscriptionWindow("sample.wav")
-        ];
+        var settings = new EditorSettingsWindow(editor);
+        var history = new VersionHistoryWindow("sample.srt", []);
+        var transcription = new TranscriptionWindow("sample.wav");
+        Window[] dialogs = [settings, history, transcription];
         foreach (var dialog in dialogs)
         {
             var content = (FrameworkElement)dialog.Content;
             content.Measure(new Size(820, 760));
             content.Arrange(new Rect(0, 0, 820, 760));
             content.UpdateLayout();
-            dialog.Close();
         }
+
+        var timeMode = (ComboBox)settings.FindName("TimeInputMode");
+        var modelSelect = (ComboBox)settings.FindName("ModelSelection");
+        var langSelect = (ComboBox)transcription.FindName("LanguageSelector");
+        foreach (var combo in new[] { timeMode, modelSelect, langSelect })
+        {
+            var toggle = combo.Template.FindName("ToggleButton", combo) as System.Windows.Controls.Primitives.ToggleButton;
+            Check.True(toggle is not null && toggle.Template.FindName("DropBadge", toggle) is Border,
+                "Custom ComboBox template includes a distinct clickable dropdown badge.");
+            combo.IsDropDownOpen = true;
+            combo.IsDropDownOpen = false;
+        }
+
+        foreach (var dialog in dialogs)
+            dialog.Close();
+    }
+
+    private static void ThemeIsSelfContainedWithoutFluent(MainWindow window)
+    {
+        var merged = Application.Current.Resources.MergedDictionaries
+            .Select(dict => dict.Source?.OriginalString ?? "")
+            .ToArray();
+        Check.True(merged.All(src => !src.Contains("PresentationFramework.Fluent", StringComparison.OrdinalIgnoreCase)),
+            "Application theme no longer depends on Windows PresentationFramework.Fluent.");
+
+        var diffPreview = (RichTextBox)window.FindName("DiffPreview");
+        Check.True(diffPreview.ContextMenu is not null && diffPreview.ContextMenu.Items.Count >= 3,
+            "Custom styled ContextMenu and items remain attached to DiffPreview.");
     }
 
     private static void SetPlaybackReady(AudioPlayback playback)
