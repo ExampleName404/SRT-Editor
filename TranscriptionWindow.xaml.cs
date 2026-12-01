@@ -19,6 +19,7 @@ public partial class TranscriptionWindow : Window
         model = WhisperModel.Selected;
         modelDirectory = WhisperModel.DirectoryPath;
         InitializeComponent();
+        LiquidGlassWindow.Apply(this);
         AudioName.Text = Path.GetFileName(audioPath);
         AudioName.ToolTip = audioPath;
         ModelInfo.Text = WhisperModel.IsInstalled(model, modelDirectory)

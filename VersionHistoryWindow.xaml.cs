@@ -8,6 +8,7 @@ public partial class VersionHistoryWindow : Window
     internal VersionHistoryWindow(string fileName, IReadOnlyList<FileVersion> versions)
     {
         InitializeComponent();
+        LiquidGlassWindow.Apply(this);
         DocumentName.Text = fileName;
         DocumentName.ToolTip = fileName;
         VersionList.ItemsSource = versions;

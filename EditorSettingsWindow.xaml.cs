@@ -27,6 +27,7 @@ public partial class EditorSettingsWindow : Window
     {
         this.editor = editor;
         InitializeComponent();
+        LiquidGlassWindow.Apply(this);
         TimeInputMode.SelectedIndex = editor.SplitTimeInput ? 1 : 0;
         TimeInputMode.SelectionChanged += TimeInputMode_SelectionChanged;
         CacheFolder.Text = editor.CachePath;

@@ -28,6 +28,7 @@ internal static class AudioUiTests
             SpaceRespectsFocusedControls(window, panel, playback, source);
             CancelEmptyPositionClearsError(panel, source);
             SplitTimecodeBlocksSpace(source);
+            SecondaryWindowsLoad();
         }
         finally
         {
@@ -78,6 +79,25 @@ internal static class AudioUiTests
         var seconds = (TextBox)timecode.FindName("SecondsInput");
         Check.True(RaisePreviewKey(seconds, source, Key.Space) && seconds.Text == "05" && timecode.Text == "00:00:05,000",
             "Pressing Space inside split timecode fields is blocked so the formatted value stays intact.");
+    }
+
+    private static void SecondaryWindowsLoad()
+    {
+        var editor = new EditorViewModel(new VersionStore(System.IO.Path.Combine(AppContext.BaseDirectory, "unused")));
+        Window[] dialogs =
+        [
+            new EditorSettingsWindow(editor),
+            new VersionHistoryWindow("sample.srt", []),
+            new TranscriptionWindow("sample.wav")
+        ];
+        foreach (var dialog in dialogs)
+        {
+            var content = (FrameworkElement)dialog.Content;
+            content.Measure(new Size(820, 760));
+            content.Arrange(new Rect(0, 0, 820, 760));
+            content.UpdateLayout();
+            dialog.Close();
+        }
     }
 
     private static void SetPlaybackReady(AudioPlayback playback)

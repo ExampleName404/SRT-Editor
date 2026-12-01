@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        LiquidGlassWindow.Apply(this);
         DataContext = editor;
         editor.PropertyChanged += Editor_PropertyChanged;
         editor.CuesChanged += SoundPanel.UpdateCues;

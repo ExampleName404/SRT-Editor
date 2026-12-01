@@ -3,9 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:SrtEditor"
         Title="{Binding WindowTitle}" Icon="Assets/SrtEditor.ico"
-        Width="1240" Height="790" MinWidth="920" MinHeight="620"
-        WindowStartupLocation="CenterScreen" Background="#13171D" Foreground="#ECF0F4"
-        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True"
+        Width="1260" Height="800" MinWidth="940" MinHeight="640"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
+        FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
     <Window.Resources>
         <Style x:Key="CueContainer" TargetType="ListBoxItem">
@@ -13,15 +14,15 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Margin" Value="0,0,0,8" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Grid Background="Transparent">
                             <ContentPresenter />
-                            <Border x:Name="Before" Height="2" VerticalAlignment="Top" Margin="0,-3,0,0"
+                            <Border x:Name="Before" Height="2.5" CornerRadius="1.5" VerticalAlignment="Top" Margin="6,-4,6,0"
                                     Background="{StaticResource Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
-                            <Border x:Name="After" Height="2" VerticalAlignment="Bottom" Margin="0,0,0,-3"
+                            <Border x:Name="After" Height="2.5" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="6,0,6,-4"
                                     Background="{StaticResource Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
@@ -39,7 +40,38 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="24,20,24,12">
+    <Grid>
+        <!-- Subtle atmospheric Liquid Glass light bloom behind frosted panels (pure smoked twilight, no navy-slate) -->
+        <Grid IsHitTestVisible="False" ClipToBounds="True">
+            <Ellipse Width="760" Height="520" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-240,-210,0,0" Opacity="0.22">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#8A5CF6" Offset="0" />
+                        <GradientStop Color="#406366F1" Offset="0.45" />
+                        <GradientStop Color="#00000000" Offset="1" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Width="680" Height="460" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-210,-190" Opacity="0.18">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#38BDF8" Offset="0" />
+                        <GradientStop Color="#300A84FF" Offset="0.48" />
+                        <GradientStop Color="#00000000" Offset="1" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Width="520" Height="360" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-160,120,0" Opacity="0.11">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#F472B6" Offset="0" />
+                        <GradientStop Color="#00000000" Offset="1" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+        </Grid>
+
+        <Grid Margin="22,18,22,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition x:Name="EditorRow" Height="*" MinHeight="180" />
@@ -48,230 +80,265 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Margin="0,0,0,17">
+        <!-- macOS Tahoe Floating Liquid Glass Top Header -->
+        <Grid Margin="0,0,0,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,18,0">
-                <TextBlock Text="SRT Editor" FontSize="26" FontWeight="SemiBold" />
+            <StackPanel Margin="2,0,16,0" VerticalAlignment="Center">
+                <TextBlock Text="SRT Editor" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold"
+                           Foreground="{StaticResource Ink}" />
                 <TextBlock x:Name="SubtitleFileLabel" Text="{Binding FileLabel}" Style="{StaticResource Caption}" Margin="0,2,0,0"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}" />
                 <TextBlock x:Name="VoiceoverFileLabel" Style="{StaticResource Caption}" Margin="0,2,0,0"
                            TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="Новый" Click="New_Click" ToolTip="Ctrl+N" Margin="0,0,6,0" />
-                <Button Content="Открыть…" Click="Open_Click" ToolTip="Ctrl+O" Margin="0,0,6,0" />
-                <Button Content="Сохранить" Click="Save_Click" ToolTip="Ctrl+S" Margin="0,0,6,0" />
-                <Button Content="Сохранить как…" Click="SaveAs_Click" ToolTip="Ctrl+Shift+S" Margin="0,0,14,0" />
-                <Button x:Name="SubtitleUndo" Content="Отменить" Click="Undo_Click" IsEnabled="{Binding CanUndo}"
-                        ToolTip="Ctrl+Z" Margin="0,0,14,0" />
-                <Button x:Name="VoiceoverUndo" Content="Отменить" Click="Undo_Click" Visibility="Collapsed"
-                        ToolTip="Ctrl+Z" Margin="0,0,14,0" />
-                <Button x:Name="SubtitleVersions" Content="Версии…" Click="Versions_Click" IsEnabled="{Binding HasFile}"
-                        ToolTip="Посмотреть локальные версии файла" Margin="0,0,6,0" />
-                <Button Content="Настройки…" Click="Settings_Click" />
+                <!-- Document Actions Floating Glass Pill Cluster -->
+                <Border CornerRadius="20" Padding="4" Margin="0,0,10,0"
+                        Background="{StaticResource GlassChromeFill}"
+                        BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
+                        Effect="{StaticResource GlassPillShadow}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Новый" Click="New_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+N" />
+                        <Button Content="Открыть…" Click="Open_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+O" />
+                        <Button Content="Сохранить" Click="Save_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+S" />
+                        <Button Content="Сохранить как…" Click="SaveAs_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+Shift+S" />
+                    </StackPanel>
+                </Border>
+                <!-- History & Utility Floating Glass Pill Cluster -->
+                <Border CornerRadius="20" Padding="4"
+                        Background="{StaticResource GlassChromeFill}"
+                        BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
+                        Effect="{StaticResource GlassPillShadow}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SubtitleUndo" Content="Отменить" Click="Undo_Click" Style="{StaticResource ToolbarGlassButton}"
+                                IsEnabled="{Binding CanUndo}" ToolTip="Ctrl+Z" />
+                        <Button x:Name="VoiceoverUndo" Content="Отменить" Click="Undo_Click" Style="{StaticResource ToolbarGlassButton}"
+                                Visibility="Collapsed" ToolTip="Ctrl+Z" />
+                        <Button x:Name="SubtitleVersions" Content="Версии…" Click="Versions_Click" Style="{StaticResource ToolbarGlassButton}"
+                                IsEnabled="{Binding HasFile}" ToolTip="Посмотреть локальные версии файла" />
+                        <Button Content="Настройки…" Click="Settings_Click" Style="{StaticResource ToolbarGlassButton}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Grid>
 
-        <TabControl x:Name="EditorTabs" Grid.Row="1" Background="Transparent" BorderThickness="0"
-                    Padding="0" SelectionChanged="EditorTabs_SelectionChanged">
+        <!-- Liquid Glass Segmented Tab Control -->
+        <TabControl x:Name="EditorTabs" Grid.Row="1" Style="{StaticResource GlassSegmentedTabs}"
+                    SelectionChanged="EditorTabs_SelectionChanged">
             <TabItem x:Name="SubtitlesTab" Header="Субтитры">
-        <Grid Margin="0,6,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.55*" MinWidth="545" />
-                <ColumnDefinition Width="14" />
-                <ColumnDefinition Width="*" MinWidth="260" />
-            </Grid.ColumnDefinitions>
-
-            <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
-                    BorderThickness="1" CornerRadius="10" Padding="14,12,14,8">
                 <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <DockPanel Margin="0,0,0,10">
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding BlockCount}"
-                                   Style="{StaticResource Caption}" VerticalAlignment="Center" />
-                        <TextBlock Text="Субтитры" Style="{StaticResource SectionTitle}" />
-                    </DockPanel>
-                    <WrapPanel Grid.Row="1" Margin="0,0,0,9">
-                        <Button Content="Добавить блок" Click="Add_Click" Margin="0,0,6,4"
-                                ToolTip="Вставить после выбранного блока (Ctrl+Enter)" />
-                        <Button Content="Удалить" Click="Delete_Click" IsEnabled="{Binding HasSelection}"
-                                Margin="0,0,6,4" />
-                        <Button Content="Заполнить концы по следующим началам" Click="FillEnds_Click"
-                                IsEnabled="{Binding HasMultipleCues}" Style="{StaticResource PrimaryButton}"
-                                Margin="0,0,0,4" />
-                    </WrapPanel>
-                    <ListBox x:Name="CueList" Grid.Row="2" ItemsSource="{Binding Rows}"
-                             SelectedItem="{Binding Selected, Mode=TwoWay}"
-                             ItemContainerStyle="{StaticResource CueContainer}" Background="Transparent"
-                             BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             VirtualizingPanel.ScrollUnit="Pixel" AllowDrop="True"
-                             PreviewDragOver="CueList_DragOver" PreviewDrop="CueList_Drop"
-                             PreviewDragLeave="CueList_DragLeave">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Border CornerRadius="7" Padding="10,8,10,8" BorderThickness="1">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#202631" />
-                                            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasWarning}" Value="True">
-                                                    <Setter Property="BorderBrush" Value="{StaticResource Warning}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding HasError}" Value="True">
-                                                    <Setter Property="BorderBrush" Value="{StaticResource Error}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                    <Setter Property="Background" Value="#293541" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="36" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,0,8,0">
-                                            <TextBlock Text="{Binding Number}" TextAlignment="Center" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource Muted}" />
-                                            <Border Padding="1,5" Background="Transparent" Cursor="SizeAll"
-                                                    ToolTip="Перетащить блок" PreviewMouseLeftButtonDown="Grip_MouseDown"
-                                                    PreviewMouseMove="Grip_MouseMove" PreviewMouseLeftButtonUp="Grip_MouseUp">
-                                                <TextBlock Text="⠿" TextAlignment="Center" FontSize="17"
-                                                           Foreground="{StaticResource Muted}" />
-                                            </Border>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1">
-                                            <WrapPanel Margin="0,0,0,6">
-                                                <local:TimecodeInput x:Name="StartInput" Label="Начало" Margin="0,0,8,4"
-                                                                     Text="{Binding Start, UpdateSourceTrigger=PropertyChanged}"
-                                                                     Split="{Binding DataContext.SplitTimeInput, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                     PreviewKeyDown="StartInput_PreviewKeyDown" LostKeyboardFocus="Field_LostKeyboardFocus" />
-                                                <local:TimecodeInput x:Name="EndInput" Label="Конец" Margin="0,0,8,4"
-                                                                     Text="{Binding End, UpdateSourceTrigger=PropertyChanged}"
-                                                                     Split="{Binding DataContext.SplitTimeInput, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                     LostKeyboardFocus="Field_LostKeyboardFocus" />
-                                                <Button Content="Взять конец предыдущего" Click="CopyPreviousEnd_Click"
-                                                        IsEnabled="{Binding HasPrevious}" VerticalAlignment="Bottom"
-                                                        Margin="0,0,0,4" Padding="8,5" FontSize="12" IsTabStop="False"
-                                                        ToolTip="Подставить конец предыдущего блока в поле «Начало»" />
-                                            </WrapPanel>
-                                            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="135"
-                                                     VerticalScrollBarVisibility="Auto" IsUndoEnabled="False"
-                                                     AutomationProperties.Name="Текст субтитра" LostKeyboardFocus="Field_LostKeyboardFocus" />
-                                            <TextBlock Text="{Binding IssueText}" Margin="0,5,0,0" TextWrapping="Wrap" FontSize="12">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding HasError}" Value="True">
-                                                                <Setter Property="Foreground" Value="{StaticResource Error}" />
-                                                                <Setter Property="Visibility" Value="Visible" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding HasWarning}" Value="True">
-                                                                <Setter Property="Foreground" Value="{StaticResource Warning}" />
-                                                                <Setter Property="Visibility" Value="Visible" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.55*" MinWidth="545" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" MinWidth="260" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left Content Pane: Subtitles -->
+                    <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                            BorderThickness="1" CornerRadius="22" Padding="16,14,16,10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="2,0,2,10">
+                                <Border DockPanel.Dock="Right" CornerRadius="10" Padding="9,3"
+                                        Background="#1AFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding BlockCount}" Style="{StaticResource Caption}"
+                                               Foreground="{StaticResource Ink}" />
                                 </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock Grid.Row="2" Text="Откройте SRT или добавьте первый блок."
-                               Visibility="{Binding IsEmpty, Converter={StaticResource VisibleWhenTrue}}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Foreground="{StaticResource Muted}" IsHitTestVisible="False" />
-                </Grid>
-            </Border>
-
-            <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
-                    BorderThickness="1" CornerRadius="10" Padding="14,12,14,12">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="Предпросмотр SRT" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
-                    <StackPanel Grid.Row="1" Margin="0,0,0,9">
-                        <CheckBox Content="Показать изменения" IsChecked="{Binding ShowChanges}"
-                                  Foreground="{StaticResource Muted}" Cursor="Hand" HorizontalAlignment="Left"
-                                  VerticalAlignment="Center" Margin="0,0,0,3" />
-                        <StackPanel Margin="0,5,0,0"
-                                    Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
-                            <TextBlock Text="{Binding ComparisonLabel}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <WrapPanel Margin="0,4,0,0">
-                                <TextBlock Text="{Binding DiffSummary}" Style="{StaticResource Caption}"
-                                           VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <Button Content="Сравнить с последней" Click="LatestComparison_Click"
-                                        Visibility="{Binding HasOlderComparison, Converter={StaticResource VisibleWhenTrue}}"
-                                        MinHeight="25" Padding="7,2" FontSize="12" />
+                                <TextBlock Text="Субтитры" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <WrapPanel Grid.Row="1" Margin="0,0,0,10">
+                                <Button Content="Добавить блок" Click="Add_Click" Margin="0,0,8,4"
+                                        ToolTip="Вставить после выбранного блока (Ctrl+Enter)" />
+                                <Button Content="Удалить" Click="Delete_Click" IsEnabled="{Binding HasSelection}"
+                                        Style="{StaticResource DestructiveButton}" Margin="0,0,8,4" />
+                                <Button Content="Заполнить концы по следующим началам" Click="FillEnds_Click"
+                                        IsEnabled="{Binding HasMultipleCues}" Style="{StaticResource PrimaryButton}"
+                                        Margin="0,0,0,4" />
                             </WrapPanel>
-                        </StackPanel>
-                    </StackPanel>
-                    <TextBox Grid.Row="2" Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True"
-                             FontFamily="Consolas" FontSize="13" Padding="10" TextWrapping="Wrap"
-                             VerticalScrollBarVisibility="Auto" IsUndoEnabled="False"
-                             AutomationProperties.Name="Предпросмотр SRT">
-                        <TextBox.Style>
-                            <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ShowChanges}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBox.Style>
-                    </TextBox>
-                    <RichTextBox x:Name="DiffPreview" Grid.Row="2" IsReadOnly="True" IsUndoEnabled="False"
-                                 Background="{StaticResource Field}" Foreground="#ECF0F4"
-                                 BorderBrush="{StaticResource Line}" BorderThickness="1"
-                                 FontFamily="Consolas" FontSize="13" Padding="10"
-                                 SelectionBrush="#588475" VerticalScrollBarVisibility="Auto"
-                                 HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Изменения SRT"
-                                 Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}"
-                                 ContextMenuOpening="DiffPreview_ContextMenuOpening">
-                        <RichTextBox.Document>
-                            <FlowDocument PagePadding="0" FontFamily="Consolas" FontSize="13" />
-                        </RichTextBox.Document>
-                        <RichTextBox.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="Копировать" Command="ApplicationCommands.Copy"
-                                          CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                                <Separator x:Name="DiffRestoreSeparator" />
-                                <MenuItem x:Name="DiffRestoreItem" Header="Вернуть блок из версии"
-                                          Click="RestorePreviewCue_Click" />
-                            </ContextMenu>
-                        </RichTextBox.ContextMenu>
-                    </RichTextBox>
-                </Grid>
-            </Border>
-        </Grid>
+                            <ListBox x:Name="CueList" Grid.Row="2" ItemsSource="{Binding Rows}"
+                                     SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                     ItemContainerStyle="{StaticResource CueContainer}" Background="Transparent"
+                                     BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     VirtualizingPanel.ScrollUnit="Pixel" AllowDrop="True"
+                                     PreviewDragOver="CueList_DragOver" PreviewDrop="CueList_Drop"
+                                     PreviewDragLeave="CueList_DragLeave">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="16" Padding="12,10,12,10" BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{StaticResource Card}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource LineHover}" />
+                                                        </Trigger>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource CardSelected}" />
+                                                            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding HasWarning}" Value="True">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource Warning}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                            <Setter Property="BorderBrush" Value="{StaticResource Error}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="40" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,10,0">
+                                                    <Border CornerRadius="10" Padding="4,2" Background="#1AFFFFFF"
+                                                            BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                            HorizontalAlignment="Stretch">
+                                                        <TextBlock Text="{Binding Number}" TextAlignment="Center"
+                                                                   FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                                                   FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                                                    </Border>
+                                                    <Border Padding="1,6" Background="Transparent" Cursor="SizeAll"
+                                                            ToolTip="Перетащить блок" PreviewMouseLeftButtonDown="Grip_MouseDown"
+                                                            PreviewMouseMove="Grip_MouseMove" PreviewMouseLeftButtonUp="Grip_MouseUp">
+                                                        <TextBlock Text="⠿" TextAlignment="Center" FontSize="17"
+                                                                   Foreground="{StaticResource Muted}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1">
+                                                    <WrapPanel Margin="0,0,0,7">
+                                                        <local:TimecodeInput x:Name="StartInput" Label="Начало" Margin="0,0,10,4"
+                                                                             Text="{Binding Start, UpdateSourceTrigger=PropertyChanged}"
+                                                                             Split="{Binding DataContext.SplitTimeInput, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                             PreviewKeyDown="StartInput_PreviewKeyDown" LostKeyboardFocus="Field_LostKeyboardFocus" />
+                                                        <local:TimecodeInput x:Name="EndInput" Label="Конец" Margin="0,0,10,4"
+                                                                             Text="{Binding End, UpdateSourceTrigger=PropertyChanged}"
+                                                                             Split="{Binding DataContext.SplitTimeInput, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                             LostKeyboardFocus="Field_LostKeyboardFocus" />
+                                                        <Button Content="Взять конец предыдущего" Click="CopyPreviousEnd_Click"
+                                                                IsEnabled="{Binding HasPrevious}" VerticalAlignment="Bottom"
+                                                                Margin="0,0,0,4" Padding="11,5" MinHeight="28" FontSize="12" IsTabStop="False"
+                                                                ToolTip="Подставить конец предыдущего блока в поле «Начало»" />
+                                                    </WrapPanel>
+                                                    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="135"
+                                                             VerticalScrollBarVisibility="Auto" IsUndoEnabled="False"
+                                                             AutomationProperties.Name="Текст субтитра" LostKeyboardFocus="Field_LostKeyboardFocus" />
+                                                    <TextBlock Text="{Binding IssueText}" Margin="2,6,0,0" TextWrapping="Wrap" FontSize="12">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource Error}" />
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding HasWarning}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource Warning}" />
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Grid.Row="2" Text="Откройте SRT или добавьте первый блок."
+                                       Visibility="{Binding IsEmpty, Converter={StaticResource VisibleWhenTrue}}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{StaticResource Muted}" IsHitTestVisible="False" />
+                        </Grid>
+                    </Border>
 
+                    <!-- Right Content Pane: SRT Preview & Diff -->
+                    <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                            BorderThickness="1" CornerRadius="22" Padding="16,14,16,14">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Предпросмотр SRT" Style="{StaticResource SectionTitle}" Margin="2,0,0,10" />
+                            <StackPanel Grid.Row="1" Margin="2,0,2,10">
+                                <CheckBox Content="Показать изменения" IsChecked="{Binding ShowChanges}"
+                                          HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,4" />
+                                <StackPanel Margin="0,6,0,0"
+                                            Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
+                                    <TextBlock Text="{Binding ComparisonLabel}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               Foreground="{StaticResource Ink}" />
+                                    <WrapPanel Margin="0,4,0,0">
+                                        <TextBlock Text="{Binding DiffSummary}" Style="{StaticResource Caption}"
+                                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <Button Content="Сравнить с последней" Click="LatestComparison_Click"
+                                                Visibility="{Binding HasOlderComparison, Converter={StaticResource VisibleWhenTrue}}"
+                                                MinHeight="26" Padding="10,2" FontSize="12" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBox Grid.Row="2" Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True"
+                                     FontFamily="{StaticResource MonoFont}" FontSize="13" Padding="12" TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" IsUndoEnabled="False"
+                                     AutomationProperties.Name="Предпросмотр SRT">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowChanges}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                            <Border Grid.Row="2" Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"
+                                    BorderThickness="1" CornerRadius="14" Padding="2"
+                                    Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
+                                <RichTextBox x:Name="DiffPreview" IsReadOnly="True" IsUndoEnabled="False"
+                                             Background="Transparent" Foreground="{StaticResource Ink}"
+                                             BorderThickness="0" FontFamily="{StaticResource MonoFont}" FontSize="13" Padding="10"
+                                             SelectionBrush="{StaticResource Selection}" VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Изменения SRT"
+                                             ContextMenuOpening="DiffPreview_ContextMenuOpening">
+                                    <RichTextBox.Document>
+                                        <FlowDocument PagePadding="0" FontFamily="{StaticResource MonoFont}" FontSize="13" />
+                                    </RichTextBox.Document>
+                                    <RichTextBox.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Копировать" Command="ApplicationCommands.Copy"
+                                                      CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                            <Separator x:Name="DiffRestoreSeparator" />
+                                            <MenuItem x:Name="DiffRestoreItem" Header="Вернуть блок из версии"
+                                                      Click="RestorePreviewCue_Click" />
+                                        </ContextMenu>
+                                    </RichTextBox.ContextMenu>
+                                </RichTextBox>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
             </TabItem>
             <TabItem x:Name="VoiceoverTab" Header="Текст озвучки">
-                <local:VoiceoverTextPanel x:Name="VoiceoverPanel" Margin="0,6,0,0" />
+                <local:VoiceoverTextPanel x:Name="VoiceoverPanel" />
             </TabItem>
         </TabControl>
 
-        <Button x:Name="AudioDisclosure" Grid.Row="2" HorizontalAlignment="Left" Margin="0,6,0,4"
-                MinHeight="26" Width="126" Padding="8,2" Content="Показать аудио" Click="ToggleAudioPanel_Click" />
-        <GridSplitter x:Name="AudioSplitter" Grid.Row="2" Visibility="Collapsed" Margin="134,6,0,4"
-                      Height="24" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
+        <Button x:Name="AudioDisclosure" Grid.Row="2" HorizontalAlignment="Left" Margin="0,10,0,6"
+                MinHeight="30" Padding="14,4" FontSize="13" Content="Показать аудио" Click="ToggleAudioPanel_Click" />
+        <GridSplitter x:Name="AudioSplitter" Grid.Row="2" Visibility="Collapsed" Margin="144,10,0,6"
+                      Height="26" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
                       ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                       ToolTip="Перетащите, чтобы изменить высоту панели"
                       AutomationProperties.Name="Высота панели аудио">
@@ -280,34 +347,34 @@
                     <Grid Background="Transparent" UseLayoutRounding="False">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="62" />
+                            <ColumnDefinition Width="66" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.Resources>
                             <Style TargetType="Line">
                                 <Setter Property="Stretch" Value="Fill" />
                                 <Setter Property="VerticalAlignment" Value="Center" />
-                                <Setter Property="Stroke" Value="#677487" />
-                                <Setter Property="StrokeThickness" Value="1.5" />
-                                <Setter Property="StrokeDashArray" Value="5,5" />
+                                <Setter Property="Stroke" Value="{StaticResource SplitterGuide}" />
+                                <Setter Property="StrokeThickness" Value="1.2" />
+                                <Setter Property="StrokeDashArray" Value="4,5" />
                                 <Setter Property="StrokeDashCap" Value="Round" />
                                 <Setter Property="IsHitTestVisible" Value="False" />
                             </Style>
                         </Grid.Resources>
                         <Line x:Name="LeftGuide" X1="1" Margin="4,0,0,0" />
                         <Border x:Name="Grip" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Width="42" Height="4" CornerRadius="2" Background="{StaticResource Muted}" />
+                                Width="44" Height="5" CornerRadius="2.5" Background="#47FFFFFF" />
                         <Line x:Name="RightGuide" Grid.Column="2" X2="1" Margin="0,0,4,0" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{StaticResource Accent}" />
-                            <Setter TargetName="RightGuide" Property="Stroke" Value="{StaticResource Accent}" />
+                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
+                            <Setter TargetName="RightGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
                             <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{StaticResource Accent}" />
-                            <Setter TargetName="RightGuide" Property="Stroke" Value="{StaticResource Accent}" />
+                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
+                            <Setter TargetName="RightGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
                             <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -316,7 +383,7 @@
         </GridSplitter>
         <local:AudioPanel x:Name="SoundPanel" Grid.Row="3" Visibility="Collapsed" />
 
-        <Grid Grid.Row="4" Margin="0,8,0,0" MinHeight="18">
+        <Grid Grid.Row="4" Margin="4,8,4,0" MinHeight="18">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -324,7 +391,8 @@
             <TextBlock x:Name="SubtitleStatus" Text="{Binding Status}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="VoiceoverStatus" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
             <TextBlock x:Name="SubtitleValidation" Grid.Column="1" Text="{Binding Validation}" Foreground="{StaticResource Warning}"
-                       FontSize="12" Margin="12,0,0,0" />
+                       FontSize="12" FontWeight="Medium" Margin="12,0,0,0" />
+        </Grid>
         </Grid>
     </Grid>
 </Window>

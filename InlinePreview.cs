@@ -10,12 +10,12 @@ internal static class InlinePreview
 {
     private enum Mark { None, Changed, Removed, Moved }
 
-    private static readonly Brush ChangeBackground = MakeBrush(42, 69, 65);
-    private static readonly Brush ChangeText = MakeBrush(205, 245, 231);
-    private static readonly Brush RemovalBackground = MakeBrush(75, 43, 48);
-    private static readonly Brush RemovalText = MakeBrush(247, 181, 185);
-    private static readonly Brush MoveBackground = MakeBrush(66, 52, 32);
-    private static readonly Brush MoveText = MakeBrush(245, 202, 132);
+    private static readonly Brush ChangeBackground = MakeBrush(25, 62, 42);
+    private static readonly Brush ChangeText = MakeBrush(184, 246, 203);
+    private static readonly Brush RemovalBackground = MakeBrush(82, 30, 34);
+    private static readonly Brush RemovalText = MakeBrush(255, 182, 178);
+    private static readonly Brush MoveBackground = MakeBrush(78, 52, 22);
+    private static readonly Brush MoveText = MakeBrush(255, 212, 138);
 
     public static void Update(RichTextBox preview, IReadOnlyList<PreviewCue> rows)
     {

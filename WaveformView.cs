@@ -13,11 +13,11 @@ public sealed class WaveformView : FrameworkElement
         nameof(Progress), typeof(double), typeof(WaveformView),
         new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private static readonly Brush WaveBrush = MakeBrush(255, 117, 193, 168);
-    private static readonly Brush PlayedBrush = MakeBrush(32, 159, 235, 206);
-    private static readonly Pen CenterLine = MakePen(91, 112, 124, 1);
-    private static readonly Pen LaneDivider = MakePen(50, 58, 71, 1);
-    private static readonly Brush PlayheadBrush = MakeBrush(255, 206, 255, 237);
+    private static readonly Brush WaveBrush = MakeBrush(255, 90, 200, 250);
+    private static readonly Brush PlayedBrush = MakeBrush(42, 10, 132, 255);
+    private static readonly Pen CenterLine = MakePen(90, 88, 98, 1);
+    private static readonly Pen LaneDivider = MakePen(54, 52, 60, 1);
+    private static readonly Brush PlayheadBrush = MakeBrush(255, 245, 245, 247);
 
     private AudioWaveform? renderedWave;
     private Size renderedSize;

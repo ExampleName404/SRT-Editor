@@ -1,84 +1,104 @@
 <Window x:Class="SrtEditor.EditorSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Настройки" Icon="Assets/SrtEditor.ico" Width="620" MaxHeight="740" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#13171D"
-        Foreground="#ECF0F4" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" Closing="Window_Closing">
-    <Grid Margin="20">
+        Title="Настройки" Icon="Assets/SrtEditor.ico" Width="640" MaxHeight="760" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource Canvas}"
+        Foreground="{StaticResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="14"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True" Closing="Window_Closing">
+    <Grid Margin="22">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,4,0">
-                <TextBlock Text="Формат ввода времени" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                <ComboBox x:Name="TimeInputMode" HorizontalAlignment="Stretch" AutomationProperties.Name="Формат ввода времени"
-                          Margin="0,0,0,14">
-                    <ComboBoxItem Content="Одно поле (00:00:00,000)" />
-                    <ComboBoxItem Content="Отдельные поля (HH, MM, SS, MS)" />
-                </ComboBox>
-                <TextBlock x:Name="TimeInputStatus" Foreground="{StaticResource Error}" FontSize="12"
-                           TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,10" />
-                <TextBlock Text="Модели Whisper" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
-                <StackPanel x:Name="ModelOptions">
-                    <DockPanel Margin="0,0,0,8">
-                        <Label Content="Модель для распознавания" Target="{Binding ElementName=ModelSelection}"
-                               VerticalAlignment="Center" Padding="0" Margin="0,0,12,0" />
-                        <ComboBox x:Name="ModelSelection" DisplayMemberPath="Name" AutomationProperties.Name="Модель для распознавания" />
-                    </DockPanel>
-                    <TextBlock Text="Папка моделей" Style="{StaticResource Caption}" Margin="0,0,0,4" />
-                    <TextBox x:Name="ModelFolder" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas"
-                             FontSize="13" AutomationProperties.Name="Папка моделей Whisper" />
-                    <StackPanel Orientation="Horizontal" Margin="0,6,0,10">
-                        <Button Content="Выбрать папку…" Click="ChooseModelFolder_Click" Margin="0,0,6,0" />
-                        <Button x:Name="DefaultModelFolder" Content="Папка по умолчанию" Click="DefaultModelFolder_Click" />
+                <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                        BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Формат ввода времени" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
+                        <ComboBox x:Name="TimeInputMode" HorizontalAlignment="Stretch" AutomationProperties.Name="Формат ввода времени">
+                            <ComboBoxItem Content="Одно поле (00:00:00,000)" />
+                            <ComboBoxItem Content="Отдельные поля (HH, MM, SS, MS)" />
+                        </ComboBox>
+                        <TextBlock x:Name="TimeInputStatus" Foreground="{StaticResource Error}" FontSize="12"
+                                   TextWrapping="Wrap" Visibility="Collapsed" Margin="2,8,0,0" />
                     </StackPanel>
-                    <ItemsControl x:Name="ModelList">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="5"
-                                        Margin="0,0,0,5" Padding="9,6">
-                                    <DockPanel>
-                                        <Button DockPanel.Dock="Right" Content="{Binding ActionLabel}" Click="ModelAction_Click"
-                                                AutomationProperties.Name="{Binding ActionName}" MinWidth="100" Margin="8,0,0,0"
-                                                VerticalAlignment="Center" />
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-                <TextBlock x:Name="ModelStatus" Style="{StaticResource Caption}" TextWrapping="Wrap"
-                           AutomationProperties.LiveSetting="Polite" Margin="0,2,0,0" />
-                <StackPanel x:Name="ModelProgress" Visibility="Collapsed" Margin="0,4,0,0">
-                    <ProgressBar x:Name="ModelProgressBar" Minimum="0" Maximum="100" Height="6"
-                                 AutomationProperties.Name="Ход установки модели" Margin="0,0,0,6" />
-                    <Button x:Name="CancelModelOperation" Content="Отмена" Click="CancelModelOperation_Click"
-                            HorizontalAlignment="Right" />
-                </StackPanel>
-                <TextBlock Text="Локальная история" Style="{StaticResource SectionTitle}" Margin="0,14,0,8" />
-                <TextBlock Text="Версии хранятся в папке рядом с редактором." Style="{StaticResource Caption}"
-                           TextWrapping="Wrap" Margin="0,0,0,6" />
-                <TextBox x:Name="CacheFolder" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas"
-                         FontSize="13" AutomationProperties.Name="Папка локальных версий" />
-                <TextBlock x:Name="CacheStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                <Button Content="Очистить историю…" Click="Clear_Click" Foreground="{StaticResource Error}"
-                        HorizontalAlignment="Left" Margin="0,8,0,0" />
+                </Border>
+
+                <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                        BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="Модели Whisper" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
+                        <StackPanel x:Name="ModelOptions">
+                            <DockPanel Margin="0,0,0,10">
+                                <Label Content="Модель для распознавания" Target="{Binding ElementName=ModelSelection}"
+                                       VerticalAlignment="Center" Padding="0" Margin="0,0,12,0" />
+                                <ComboBox x:Name="ModelSelection" DisplayMemberPath="Name" AutomationProperties.Name="Модель для распознавания" />
+                            </DockPanel>
+                            <TextBlock Text="Папка моделей" Style="{StaticResource Caption}" Margin="2,0,0,4" />
+                            <TextBox x:Name="ModelFolder" IsReadOnly="True" TextWrapping="Wrap"
+                                     FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                     AutomationProperties.Name="Папка моделей Whisper" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,12">
+                                <Button Content="Выбрать папку…" Click="ChooseModelFolder_Click" Margin="0,0,8,0" />
+                                <Button x:Name="DefaultModelFolder" Content="Папка по умолчанию" Click="DefaultModelFolder_Click" />
+                            </StackPanel>
+                            <ItemsControl x:Name="ModelList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}"
+                                                BorderThickness="1" CornerRadius="14" Margin="0,0,0,6" Padding="12,8">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="{Binding ActionLabel}" Click="ModelAction_Click"
+                                                        AutomationProperties.Name="{Binding ActionName}" MinWidth="104" Margin="10,0,0,0"
+                                                        VerticalAlignment="Center" />
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                                                    <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <TextBlock x:Name="ModelStatus" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite" Margin="2,4,0,0" />
+                        <StackPanel x:Name="ModelProgress" Visibility="Collapsed" Margin="0,6,0,0">
+                            <ProgressBar x:Name="ModelProgressBar" Minimum="0" Maximum="100" Height="6"
+                                         AutomationProperties.Name="Ход установки модели" Margin="0,0,0,8" />
+                            <Button x:Name="CancelModelOperation" Content="Отмена" Click="CancelModelOperation_Click"
+                                    HorizontalAlignment="Right" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                        BorderThickness="1" CornerRadius="18" Padding="16,14">
+                    <StackPanel>
+                        <TextBlock Text="Локальная история" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                        <TextBlock Text="Версии хранятся в папке рядом с редактором." Style="{StaticResource Caption}"
+                                   TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <TextBox x:Name="CacheFolder" IsReadOnly="True" TextWrapping="Wrap"
+                                 FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                 AutomationProperties.Name="Папка локальных версий" />
+                        <TextBlock x:Name="CacheStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,8,0,0" />
+                        <Button Content="Очистить историю…" Click="Clear_Click" Style="{StaticResource DestructiveButton}"
+                                HorizontalAlignment="Left" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,12,0,0"
-                Padding="0,10,0,0">
+        <Border Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,14,0,0"
+                Padding="2,12,2,0">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Закрыть" IsCancel="True" Margin="12,0,0,0" />
+                <Button DockPanel.Dock="Right" Content="Закрыть" IsCancel="True" Margin="14,0,0,0" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="ReleaseVersion" Style="{StaticResource Caption}" Margin="0,0,14,0" />
                     <TextBlock Style="{StaticResource Caption}">
                         <Hyperlink NavigateUri="https://github.com/ExampleName404" RequestNavigate="GitHub_RequestNavigate"
-                                   Foreground="{StaticResource Accent}"
+                                   Foreground="{StaticResource AccentHover}"
                                    ToolTip="{Binding NavigateUri, RelativeSource={RelativeSource Self}}">GitHub</Hyperlink>
                     </TextBlock>
                 </StackPanel>
