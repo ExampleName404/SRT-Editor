@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace SrtEditor;
 
@@ -13,6 +14,8 @@ internal static class LiquidGlassWindow
     private const int DwmwcpRound = 2;
     private const int DwmsbtTransientWindow = 3; // Frosted Acrylic glass backdrop
 
+    private static readonly IEasingFunction SmoothEase = CreateSmoothEase();
+
     [StructLayout(LayoutKind.Sequential)]
     private struct Margins
     {
@@ -22,11 +25,60 @@ internal static class LiquidGlassWindow
         public int Bottom;
     }
 
+    private static IEasingFunction CreateSmoothEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
     public static void Apply(Window window)
     {
         window.SourceInitialized += OnSourceInitialized;
+        window.Loaded += OnWindowLoaded;
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
             ApplyBackdrop(window);
+    }
+
+    internal static void AnimateReveal(UIElement element, double offsetY = 12, int durationMs = 210, double startOpacity = 0.0)
+    {
+        if (element.RenderTransform is not TranslateTransform translate)
+        {
+            translate = new TranslateTransform();
+            element.RenderTransform = translate;
+        }
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            translate.BeginAnimation(TranslateTransform.YProperty, null);
+            element.Opacity = 1.0;
+            translate.Y = 0.0;
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(durationMs);
+        element.Opacity = 1.0;
+        var opacityAnim = new DoubleAnimation(startOpacity, 1.0, new Duration(duration))
+        {
+            EasingFunction = SmoothEase,
+            FillBehavior = FillBehavior.Stop
+        };
+        element.BeginAnimation(UIElement.OpacityProperty, opacityAnim);
+
+        translate.Y = 0.0;
+        var slideAnim = new DoubleAnimation(offsetY, 0.0, new Duration(duration))
+        {
+            EasingFunction = SmoothEase,
+            FillBehavior = FillBehavior.Stop
+        };
+        translate.BeginAnimation(TranslateTransform.YProperty, slideAnim);
+    }
+
+    private static void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Window { IsVisible: true, Content: UIElement root })
+            AnimateReveal(root, offsetY: 10, durationMs: 220, startOpacity: 0.82);
     }
 
     private static void OnSourceInitialized(object? sender, EventArgs e)

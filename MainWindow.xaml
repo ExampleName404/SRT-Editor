@@ -41,9 +41,56 @@
     </Window.Resources>
 
     <Grid>
-        <!-- Subtle atmospheric Liquid Glass light bloom behind frosted panels (pure smoked twilight, no navy-slate) -->
+        <!-- Subtle atmospheric Liquid Glass light bloom behind frosted panels (gentle 24fps GPU drift) -->
         <Grid IsHitTestVisible="False" ClipToBounds="True">
+            <Grid.Triggers>
+                <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                    <BeginStoryboard>
+                        <Storyboard Timeline.DesiredFrameRate="24" RepeatBehavior="Forever" AutoReverse="True">
+                            <DoubleAnimation Storyboard.TargetName="AmbientBlob1" Storyboard.TargetProperty="X"
+                                             From="0" To="36" Duration="0:0:22">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AmbientBlob1" Storyboard.TargetProperty="Y"
+                                             From="0" To="24" Duration="0:0:22">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AmbientBlob2" Storyboard.TargetProperty="X"
+                                             From="0" To="-32" Duration="0:0:26">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AmbientBlob2" Storyboard.TargetProperty="Y"
+                                             From="0" To="-26" Duration="0:0:26">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AmbientBlob3" Storyboard.TargetProperty="X"
+                                             From="0" To="-22" Duration="0:0:19">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AmbientBlob3" Storyboard.TargetProperty="Y"
+                                             From="0" To="20" Duration="0:0:19">
+                                <DoubleAnimation.EasingFunction>
+                                    <SineEase EasingMode="EaseInOut" />
+                                </DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </EventTrigger>
+            </Grid.Triggers>
             <Ellipse Width="760" Height="520" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-240,-210,0,0" Opacity="0.22">
+                <Ellipse.RenderTransform>
+                    <TranslateTransform x:Name="AmbientBlob1" />
+                </Ellipse.RenderTransform>
                 <Ellipse.Fill>
                     <RadialGradientBrush>
                         <GradientStop Color="#8A5CF6" Offset="0" />
@@ -53,6 +100,9 @@
                 </Ellipse.Fill>
             </Ellipse>
             <Ellipse Width="680" Height="460" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-210,-190" Opacity="0.18">
+                <Ellipse.RenderTransform>
+                    <TranslateTransform x:Name="AmbientBlob2" />
+                </Ellipse.RenderTransform>
                 <Ellipse.Fill>
                     <RadialGradientBrush>
                         <GradientStop Color="#38BDF8" Offset="0" />
@@ -62,6 +112,9 @@
                 </Ellipse.Fill>
             </Ellipse>
             <Ellipse Width="520" Height="360" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-160,120,0" Opacity="0.11">
+                <Ellipse.RenderTransform>
+                    <TranslateTransform x:Name="AmbientBlob3" />
+                </Ellipse.RenderTransform>
                 <Ellipse.Fill>
                     <RadialGradientBrush>
                         <GradientStop Color="#F472B6" Offset="0" />
@@ -172,29 +225,50 @@
                                      PreviewDragLeave="CueList_DragLeave">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border CornerRadius="16" Padding="12,10,12,10" BorderThickness="1">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{StaticResource Card}" />
-                                                    <Setter Property="BorderBrush" Value="{StaticResource Line}" />
-                                                    <Style.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter Property="BorderBrush" Value="{StaticResource LineHover}" />
-                                                        </Trigger>
-                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                            <Setter Property="Background" Value="{StaticResource CardSelected}" />
-                                                            <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding HasWarning}" Value="True">
-                                                            <Setter Property="BorderBrush" Value="{StaticResource Warning}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding HasError}" Value="True">
-                                                            <Setter Property="BorderBrush" Value="{StaticResource Error}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <Grid>
+                                        <Grid>
+                                            <Grid.Triggers>
+                                                <EventTrigger RoutedEvent="Mouse.MouseEnter">
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetName="CardHover" Storyboard.TargetProperty="Opacity"
+                                                                             To="1" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                                <EventTrigger RoutedEvent="Mouse.MouseLeave">
+                                                    <BeginStoryboard>
+                                                        <Storyboard>
+                                                            <DoubleAnimation Storyboard.TargetName="CardHover" Storyboard.TargetProperty="Opacity"
+                                                                             To="0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidEase}" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </EventTrigger>
+                                            </Grid.Triggers>
+                                            <Border CornerRadius="16" BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{StaticResource Card}" />
+                                                        <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{StaticResource LineHover}" />
+                                                            </Trigger>
+                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter Property="Background" Value="{StaticResource CardSelected}" />
+                                                                <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding HasWarning}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{StaticResource Warning}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                                <Setter Property="BorderBrush" Value="{StaticResource Error}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                            </Border>
+                                            <Border x:Name="CardHover" CornerRadius="16" Background="#12FFFFFF" Opacity="0" IsHitTestVisible="False" />
+                                            <Grid Margin="12,10,12,10">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="40" />
                                                     <ColumnDefinition Width="*" />
@@ -252,7 +326,7 @@
                                                     </TextBlock>
                                                 </StackPanel>
                                             </Grid>
-                                        </Border>
+                                        </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>

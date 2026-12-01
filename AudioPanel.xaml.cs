@@ -74,6 +74,8 @@ public partial class AudioPanel : UserControl
         {
             case nameof(AudioPlayback.Caption):
                 CaptionScroll.ScrollToTop();
+                if (IsLoaded && IsVisible && playback.Caption.Length > 0)
+                    LiquidGlassWindow.AnimateReveal(CaptionText, offsetY: 5, durationMs: 140, startOpacity: 0.15);
                 break;
             case nameof(AudioPlayback.Position):
                 // Let the user inspect another part of the recording while audio plays.

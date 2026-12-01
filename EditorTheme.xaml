@@ -136,6 +136,10 @@
     <DropShadowEffect x:Key="GlassFloatShadow" BlurRadius="20" ShadowDepth="5" Direction="270" Color="#000000" Opacity="0.34" po:Freeze="True" />
     <DropShadowEffect x:Key="GlassPillShadow" BlurRadius="12" ShadowDepth="3" Direction="270" Color="#000000" Opacity="0.28" po:Freeze="True" />
 
+    <!-- Shared GPU Animation Easings -->
+    <CubicEase x:Key="LiquidEase" EasingMode="EaseOut" po:Freeze="True" />
+    <BackEase x:Key="LiquidSpring" EasingMode="EaseOut" Amplitude="0.32" po:Freeze="True" />
+
     <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
 
     <!-- Unified Custom Focus Visual (replaces SystemParameters.FocusVisualStyleKey) -->
@@ -193,7 +197,12 @@
                             <Track.Thumb>
                                 <Thumb x:Name="Handle" Width="14" Height="14" Focusable="False"
                                        Background="#F5F5F7" BorderBrush="#66FFFFFF"
-                                       Template="{DynamicResource AudioSliderHandle}" />
+                                       RenderTransformOrigin="0.5,0.5"
+                                       Template="{DynamicResource AudioSliderHandle}">
+                                    <Thumb.RenderTransform>
+                                        <ScaleTransform x:Name="ThumbScale" ScaleX="1" ScaleY="1" />
+                                    </Thumb.RenderTransform>
+                                </Thumb>
                             </Track.Thumb>
                         </Track>
                     </Grid>
@@ -201,6 +210,26 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Handle" Property="Background" Value="#FFFFFF" />
                             <Setter TargetName="Handle" Property="BorderBrush" Value="{StaticResource Accent}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="ThumbScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.18" Duration="0:0:0.13" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="ThumbScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.18" Duration="0:0:0.13" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="ThumbScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="ThumbScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Handle" Property="BorderBrush" Value="{StaticResource AccentHover}" />
@@ -243,24 +272,66 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"
-                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          RecognizesAccessKey="True" />
-                    </Border>
+                    <Grid RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                        </Grid.RenderTransform>
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"
+                                SnapsToDevicePixels="True" />
+                        <Border x:Name="HoverOverlay" Background="{StaticResource GlassButtonHoverFill}"
+                                BorderBrush="{StaticResource GlassSpecularRimHover}"
+                                BorderThickness="1" CornerRadius="16" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource GlassButtonHoverFill}" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource GlassSpecularRimHover}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.15" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.19" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentHover}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource GlassButtonPressedFill}" />
-                            <Setter TargetName="Chrome" Property="Opacity" Value="0.88" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0.45" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Chrome" Property="Opacity" Value="0.36" />
@@ -289,23 +360,66 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"
-                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          RecognizesAccessKey="True" />
-                    </Border>
+                    <Grid RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                        </Grid.RenderTransform>
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"
+                                SnapsToDevicePixels="True" />
+                        <Border x:Name="HoverOverlay" Background="{StaticResource PrimaryGlassHoverFill}"
+                                BorderBrush="#D9D6ECFF"
+                                BorderThickness="1" CornerRadius="16" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PrimaryGlassHoverFill}" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#D9D6ECFF" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.15" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.19" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="#FFFFFFFF" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Opacity" Value="0.84" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0.45" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Chrome" Property="Opacity" Value="0.38" />
@@ -324,23 +438,66 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"
-                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          RecognizesAccessKey="True" />
-                    </Border>
+                    <Grid RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                        </Grid.RenderTransform>
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"
+                                SnapsToDevicePixels="True" />
+                        <Border x:Name="HoverOverlay" Background="{StaticResource DestructiveGlassHoverFill}"
+                                BorderBrush="#B3FF8A80"
+                                BorderThickness="1" CornerRadius="16" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" RecognizesAccessKey="True" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource DestructiveGlassHoverFill}" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="#B3FF8A80" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.15" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.19" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Chrome" Property="BorderBrush" Value="#FFFF6961" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Chrome" Property="Opacity" Value="0.82" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0.45" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Chrome" Property="Opacity" Value="0.38" />
@@ -443,13 +600,31 @@
                                 <Thumb x:Name="ScrollThumb" Focusable="False" Cursor="Hand">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Border x:Name="Grip" Margin="2" CornerRadius="3.5" Background="#38FFFFFF" />
+                                            <Grid>
+                                                <Border x:Name="Grip" Margin="2" CornerRadius="3.5" Background="#80FFFFFF" Opacity="0.44" />
+                                                <Border x:Name="DragGrip" Margin="2" CornerRadius="3.5" Background="{StaticResource Accent}" Opacity="0" IsHitTestVisible="False" />
+                                            </Grid>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Grip" Property="Background" Value="#6BFFFFFF" />
+                                                    <Trigger.EnterActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Grip" Storyboard.TargetProperty="Opacity"
+                                                                                 To="0.84" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.EnterActions>
+                                                    <Trigger.ExitActions>
+                                                        <BeginStoryboard>
+                                                            <Storyboard>
+                                                                <DoubleAnimation Storyboard.TargetName="Grip" Storyboard.TargetProperty="Opacity"
+                                                                                 To="0.44" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidEase}" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </Trigger.ExitActions>
                                                 </Trigger>
                                                 <Trigger Property="IsDragging" Value="True">
-                                                    <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}" />
+                                                    <Setter TargetName="DragGrip" Property="Opacity" Value="1" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -491,18 +666,70 @@
                         <Border x:Name="Track" Width="38" Height="22" CornerRadius="11"
                                 Background="#26FFFFFF" BorderBrush="{StaticResource GlassSpecularRim}"
                                 BorderThickness="1" Padding="2" VerticalAlignment="Center">
-                            <Border x:Name="Knob" Width="16" Height="16" CornerRadius="8"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    Background="#F5F5F7" BorderBrush="#80FFFFFF" BorderThickness="0.5" />
+                            <Grid>
+                                <Border x:Name="ActiveTrack" Margin="-2" CornerRadius="10"
+                                        Background="{StaticResource PrimaryGlassFill}" Opacity="0" IsHitTestVisible="False" />
+                                <Border x:Name="Knob" Width="16" Height="16" CornerRadius="8"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Background="#F5F5F7" BorderBrush="#80FFFFFF" BorderThickness="0.5"
+                                        RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform>
+                                        <TransformGroup>
+                                            <ScaleTransform x:Name="KnobScale" ScaleX="1" ScaleY="1" />
+                                            <TranslateTransform x:Name="KnobSlide" X="0" />
+                                        </TransformGroup>
+                                    </Border.RenderTransform>
+                                </Border>
+                            </Grid>
                         </Border>
                         <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
                     </StackPanel>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Track" Property="Background" Value="{StaticResource PrimaryGlassFill}" />
                             <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource PrimaryGlassRim}" />
-                            <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
                             <Setter TargetName="Knob" Property="Background" Value="#FFFFFF" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X"
+                                                         To="16" Duration="0:0:0.21" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="ActiveTrack" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobSlide" Storyboard.TargetProperty="X"
+                                                         To="0" Duration="0:0:0.20" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="ActiveTrack" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.18" Duration="0:0:0.08" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="0.94" Duration="0:0:0.08" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidSpring}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource GlassSpecularRimHover}" />
@@ -560,25 +787,67 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <Border x:Name="Chrome" Background="Transparent" BorderBrush="Transparent"
-                            BorderThickness="1" CornerRadius="15" Padding="{TemplateBinding Padding}"
-                            SnapsToDevicePixels="True">
-                        <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"
-                                          VerticalAlignment="Center" RecognizesAccessKey="True" />
-                    </Border>
+                    <Grid RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="TabScale" ScaleX="1" ScaleY="1" />
+                        </Grid.RenderTransform>
+                        <Border x:Name="FocusChrome" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="1" CornerRadius="15" SnapsToDevicePixels="True" />
+                        <Border x:Name="HoverChrome" Background="#16FFFFFF" BorderThickness="0"
+                                CornerRadius="15" Opacity="0" IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <Border x:Name="ActiveChrome" Background="{StaticResource GlassActiveTabFill}"
+                                BorderBrush="{StaticResource GlassSpecularRim}" BorderThickness="1"
+                                CornerRadius="15" Opacity="0" IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" ContentSource="Header"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#14FFFFFF" />
                             <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource GlassActiveTabFill}" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource GlassSpecularRim}" />
                             <Setter Property="Foreground" Value="#FFFFFF" />
                             <Setter Property="FontWeight" Value="SemiBold" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="ActiveChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.19" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleX"
+                                                         From="0.97" To="1.0" Duration="0:0:0.20" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="TabScale" Storyboard.TargetProperty="ScaleY"
+                                                         From="0.97" To="1.0" Duration="0:0:0.20" EasingFunction="{StaticResource LiquidSpring}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="ActiveChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource AccentHover}" />
+                            <Setter TargetName="FocusChrome" Property="BorderBrush" Value="{StaticResource AccentHover}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -586,7 +855,7 @@
         </Setter>
     </Style>
 
-    <!-- Custom Liquid Glass ComboBox with Distinct Clickable Dropdown Pill Badge & Unclipped Popup Shadow -->
+    <!-- Custom Liquid Glass ComboBox with Animated Dropdown Pill Badge & Unclipped Animated Popup -->
     <Style TargetType="ComboBox">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
         <Setter Property="FontSize" Value="13.5" />
@@ -608,31 +877,83 @@
                                       IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="Chrome" Background="{TemplateBinding Background}"
-                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                            BorderThickness="1" CornerRadius="12" SnapsToDevicePixels="True">
+                                    <Grid>
+                                        <Border x:Name="Chrome" Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="1" CornerRadius="12" SnapsToDevicePixels="True" />
+                                        <Border x:Name="HoverOverlay" Background="{StaticResource GlassButtonHoverFill}"
+                                                BorderBrush="{StaticResource GlassSpecularRimHover}"
+                                                BorderThickness="1" CornerRadius="12" Opacity="0"
+                                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
                                         <Border x:Name="DropBadge" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                 Width="28" Height="24" Margin="0,0,5,0" CornerRadius="8"
                                                 Background="#22FFFFFF" BorderBrush="{StaticResource GlassSpecularRim}"
                                                 BorderThickness="1">
-                                            <Path x:Name="Arrow" Data="M 0 3.5 L 4 0 L 8 3.5 M 0 6.5 L 4 10 L 8 6.5"
-                                                  Stroke="{StaticResource Ink}" StrokeThickness="1.45"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <Grid>
+                                                <Border x:Name="ActiveBadgeOverlay" Margin="-1" CornerRadius="8"
+                                                        Background="{StaticResource PrimaryGlassFill}"
+                                                        BorderBrush="{StaticResource PrimaryGlassRim}"
+                                                        BorderThickness="1" Opacity="0" IsHitTestVisible="False" />
+                                                <Path x:Name="Arrow" Data="M 0 3.5 L 4 0 L 8 3.5 M 0 6.5 L 4 10 L 8 6.5"
+                                                      Stroke="{StaticResource Ink}" StrokeThickness="1.45"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      RenderTransformOrigin="0.5,0.5">
+                                                    <Path.RenderTransform>
+                                                        <ScaleTransform x:Name="ArrowScale" ScaleX="1" ScaleY="1" />
+                                                    </Path.RenderTransform>
+                                                </Path>
+                                            </Grid>
                                         </Border>
-                                    </Border>
+                                    </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Chrome" Property="Background" Value="{StaticResource GlassButtonHoverFill}" />
-                                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource GlassSpecularRimHover}" />
                                             <Setter TargetName="DropBadge" Property="Background" Value="#36FFFFFF" />
                                             <Setter TargetName="DropBadge" Property="BorderBrush" Value="{StaticResource GlassSpecularRimHover}" />
+                                            <Trigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                                         To="1" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.EnterActions>
+                                            <Trigger.ExitActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                                         To="0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidEase}" />
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.ExitActions>
                                         </Trigger>
                                         <Trigger Property="IsChecked" Value="True">
                                             <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource Accent}" />
-                                            <Setter TargetName="DropBadge" Property="Background" Value="{StaticResource PrimaryGlassFill}" />
-                                            <Setter TargetName="DropBadge" Property="BorderBrush" Value="{StaticResource PrimaryGlassRim}" />
                                             <Setter TargetName="Arrow" Property="Stroke" Value="#FFFFFF" />
+                                            <Trigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetName="ActiveBadgeOverlay" Storyboard.TargetProperty="Opacity"
+                                                                         To="1" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                                        <DoubleAnimation Storyboard.TargetName="ArrowScale" Storyboard.TargetProperty="ScaleX"
+                                                                         To="1.1" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidSpring}" />
+                                                        <DoubleAnimation Storyboard.TargetName="ArrowScale" Storyboard.TargetProperty="ScaleY"
+                                                                         To="1.1" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidSpring}" />
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.EnterActions>
+                                            <Trigger.ExitActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetName="ActiveBadgeOverlay" Storyboard.TargetProperty="Opacity"
+                                                                         To="0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                                        <DoubleAnimation Storyboard.TargetName="ArrowScale" Storyboard.TargetProperty="ScaleX"
+                                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                                        <DoubleAnimation Storyboard.TargetName="ArrowScale" Storyboard.TargetProperty="ScaleY"
+                                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </Trigger.ExitActions>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -646,9 +967,12 @@
                                           Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
                                           HorizontalAlignment="Left" />
                         <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
-                               AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                               AllowsTransparency="True" Focusable="False" PopupAnimation="None"
                                HorizontalOffset="-10" VerticalOffset="2">
-                            <Grid Margin="10,4,10,16">
+                            <Grid x:Name="PopupGrid" Margin="10,4,10,16" Opacity="0">
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="PopupSlide" Y="-6" />
+                                </Grid.RenderTransform>
                                 <Border CornerRadius="14" Background="{StaticResource GlassPopupSurface}"
                                         BorderBrush="{StaticResource GlassSpecularRim}" BorderThickness="1"
                                         Effect="{StaticResource GlassFloatShadow}" IsHitTestVisible="False" />
@@ -663,6 +987,28 @@
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PopupGrid" Storyboard.TargetProperty="Opacity"
+                                                         From="0" To="1" Duration="0:0:0.17" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PopupSlide" Storyboard.TargetProperty="Y"
+                                                         From="-6" To="0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PopupGrid" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.08" />
+                                        <DoubleAnimation Storyboard.TargetName="PopupSlide" Storyboard.TargetProperty="Y"
+                                                         To="-6" Duration="0:0:0.08" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="ToggleButton" Property="BorderBrush" Value="{StaticResource Accent}" />
                         </Trigger>
@@ -685,13 +1031,31 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="Chrome" Background="Transparent" CornerRadius="9"
-                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <ContentPresenter VerticalAlignment="Center" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="HoverChrome" Background="#26FFFFFF" CornerRadius="9" Opacity="0" IsHitTestVisible="False" />
+                        <Border x:Name="Chrome" Background="Transparent" CornerRadius="9"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#26FFFFFF" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.10" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PrimaryGlassFill}" />
@@ -754,10 +1118,25 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
-                    <Border Background="{StaticResource GlassPopupSurface}"
+                    <Border x:Name="Chrome" Background="{StaticResource GlassPopupSurface}"
                             BorderBrush="{StaticResource GlassSpecularRim}"
                             BorderThickness="1" CornerRadius="10" Padding="10,6"
-                            SnapsToDevicePixels="True">
+                            SnapsToDevicePixels="True" Opacity="0">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="TipSlide" Y="4" />
+                        </Border.RenderTransform>
+                        <Border.Triggers>
+                            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Chrome" Storyboard.TargetProperty="Opacity"
+                                                         From="0" To="1" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="TipSlide" Storyboard.TargetProperty="Y"
+                                                         From="4" To="0" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </Border.Triggers>
                         <ContentPresenter />
                     </Border>
                 </ControlTemplate>
@@ -774,7 +1153,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Grid Margin="10,6,10,16">
+                    <Grid x:Name="MenuGrid" Margin="10,6,10,16" Opacity="0">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="MenuSlide" Y="-5" />
+                        </Grid.RenderTransform>
                         <Border Background="{StaticResource GlassPopupSurface}"
                                 BorderBrush="{StaticResource GlassSpecularRim}"
                                 BorderThickness="1" CornerRadius="14"
@@ -783,6 +1165,30 @@
                             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                         </Border>
                     </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsOpen" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="MenuGrid" Storyboard.TargetProperty="Opacity"
+                                                         From="0" To="1" Duration="0:0:0.15" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="MenuSlide" Storyboard.TargetProperty="Y"
+                                                         From="-5" To="0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="MenuGrid" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.08" />
+                                        <DoubleAnimation Storyboard.TargetName="MenuSlide" Storyboard.TargetProperty="Y"
+                                                         To="-5" Duration="0:0:0.08" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -798,22 +1204,40 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Chrome" Background="Transparent" CornerRadius="9"
-                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                        <DockPanel>
-                            <TextBlock x:Name="Gesture" DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}"
-                                       Foreground="{StaticResource Muted}" FontSize="12" Margin="18,0,0,0"
-                                       VerticalAlignment="Center" />
-                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"
-                                              RecognizesAccessKey="True" />
-                        </DockPanel>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="HoverChrome" Background="#26FFFFFF" CornerRadius="9" Opacity="0" IsHitTestVisible="False" />
+                        <Border x:Name="Chrome" Background="Transparent" CornerRadius="9"
+                                Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <DockPanel>
+                                <TextBlock x:Name="Gesture" DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}"
+                                           Foreground="{StaticResource Muted}" FontSize="12" Margin="18,0,0,0"
+                                           VerticalAlignment="Center" />
+                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center"
+                                                  RecognizesAccessKey="True" />
+                            </DockPanel>
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="InputGestureText" Value="">
                             <Setter TargetName="Gesture" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="#26FFFFFF" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.10" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverChrome" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.40" />

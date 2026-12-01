@@ -101,6 +101,8 @@ public partial class MainWindow : Window
 
         SoundPanel.Visibility = AudioSplitter.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         AudioDisclosure.Content = open ? "Скрыть аудио" : "Показать аудио";
+        if (open && IsLoaded && IsVisible)
+            LiquidGlassWindow.AnimateReveal(SoundPanel, offsetY: 20, durationMs: 240, startOpacity: 0.0);
     }
 
     private void Save_Click(object sender, RoutedEventArgs e) => SaveActiveDocument();

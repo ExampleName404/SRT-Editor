@@ -15,8 +15,13 @@ public partial class MainWindow
 
     private void EditorTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.Source == EditorTabs && VoiceoverStatus is not null)
-            UpdateDocumentChrome();
+        if (e.Source != EditorTabs || VoiceoverStatus is null)
+            return;
+
+        UpdateDocumentChrome();
+        if (IsLoaded && IsVisible &&
+            (IsVoiceoverActive ? (UIElement)VoiceoverPanel : SubtitlesTab.Content as UIElement) is { } activeContent)
+            LiquidGlassWindow.AnimateReveal(activeContent, offsetY: 8, durationMs: 190, startOpacity: 0.45);
     }
 
     private void UpdateDocumentChrome()

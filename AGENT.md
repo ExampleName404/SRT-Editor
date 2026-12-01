@@ -55,10 +55,11 @@
 1. **Никаких зависимостей от темы Windows (`PresentationFramework.Fluent`)**:
    - Все стили (`Button`, `ComboBox`, `TextBox`, `RichTextBox`, `CheckBox`, `TabControl`, `TabItem`, `ScrollBar`, `ToolTip`, `ContextMenu`, `MenuItem`, `Separator`, `ListBox`, `ProgressBar`, `Slider`) полностью определены в `EditorTheme.xaml`.
    - `ComboBox` обязан иметь явную визуальную кнопку-бейджик справа, чтобы отличаться от текстового поля.
-2. **Производительность и чёткость ClearType**:
+2. **Производительность, чёткость ClearType и анимации**:
    - `DropShadowEffect` разрешено вешать **только** на пустые фоновые sibling-элементы `Border` (`IsHitTestVisible="False"`), никогда на контейнеры с текстом, списками или `WaveformView`.
    - В `Popup` и `ContextMenu` вокруг `Border` с тенью обязателен внешний `Margin`, иначе Win32 layered window обрежет тень.
-   - Все статические ресурсы (`Brush`, `DropShadowEffect`) в `EditorTheme.xaml` должны иметь `po:Freeze="True"`.
+   - Все статические ресурсы (`Brush`, `DropShadowEffect`, `EasingFunction`) в `EditorTheme.xaml` должны иметь `po:Freeze="True"`.
+   - **GPU-анимации:** запрещено анимировать замороженные кисти напрямую. Используются только `DoubleAnimation` по `Opacity` на оверлейных слоях и `RenderTransform` (`ScaleTransform`, `TranslateTransform`) с `LiquidEase` / `LiquidSpring`. Программные переходы (окна, вкладки, панель аудио, смена субтитра) идут через `LiquidGlassWindow.AnimateReveal(...)`, которая уважает `SystemParameters.ClientAreaAnimation`. Фоновые атмосферные пятна в `MainWindow.xaml` ограничены `Timeline.DesiredFrameRate="24"`.
 3. **Защита от гонок и целостность тестов**:
    - Любая команда над строками (`PrepareToSave`, `FillEnds`, `CopyPreviousEnd`) должна вызывать `FlushPendingEdits()`.
    - У `AudioPanel.PositionInput` нельзя задавать локальный `BorderBrush` в XAML — тест `AudioUiTests.CancelEmptyPositionClearsError` проверяет `DependencyProperty.UnsetValue`.
@@ -96,4 +97,5 @@ $env:NUGET_PACKAGES = "$env:LOCALAPPDATA\Temp\srt-editor-cli\packages"
 
 - **v1.0.26:** Исправлена фильтрация последнего чанка Whisper (`BelongsToChunk`), блокировка пробела в раздельном `TimecodeInput`, гонка 80 мс таймера в `FillEnds`/`CopyPreviousEnd`, обрезка множественных пустых строк в `SrtFile.Parse`, нормализация ключей в `CueComparison.ReuseIds`, перехват ошибок в `ModelAction_Click`, закрытие `original` до удаления recovery-копии, очистка `.tmp` и продолжение `VersionStore.Clear` при блокировке файла.
 - **v1.0.32–1.0.36:** Редизайн интерфейса в стиле **Apple Liquid Glass** (smoked obsidian + DWM Acrylic backdrop + SF Pro / Segoe UI Variable + капсульные кнопки + сегментированные вкладки) и новая векторная иконка Material Design 3 (`Assets/SrtEditor.ico`).
-- **Текущая ревизия:** Полное отключение `PresentationFramework.Fluent` (100% собственные стили всех контролов включая `ScrollBar`, `ToolTip`, `ContextMenu`, `MenuItem`, `ListBox`, `ComboBox` с явной кнопкой выпадающего списка и необрезанной тенью `Popup`), изоляция `DropShadowEffect` от текста/волны, защита `AudioPlayback` и `OggPcmBuffer` от сбоев устройств/хвостов VBR, лимит `Undo = 200`, `SocketsHttpHandler` для Whisper и глобальный `crash.log`.
+- **v1.0.39:** Полное отключение `PresentationFramework.Fluent` (100% собственные стили всех контролов включая `ScrollBar`, `ToolTip`, `ContextMenu`, `MenuItem`, `ListBox`, `ComboBox` с явной кнопкой выпадающего списка и необрезанной тенью `Popup`), изоляция `DropShadowEffect` от текста/волны, защита `AudioPlayback` и `OggPcmBuffer` от сбоев устройств/хвостов VBR, лимит `Undo = 200`, `SocketsHttpHandler` для Whisper и глобальный `crash.log`.
+- **Текущая ревизия:** Добавлены 60fps GPU-анимации Liquid Glass: пружинный отклик нажатия кнопок, плавный iOS-слайд и сжатие у `CheckBox`, переключение `TabItem`, выезд и подсветка бейджа `ComboBox`, увеличение бегунка `AudioSlider`, плавное появление `ToolTip`/`ContextMenu`/`MenuItem`/`ScrollBar`, мягкий 24fps дрейф фонового свечения и `LiquidGlassWindow.AnimateReveal` для окон, вкладок, аудиопанели и смены субтитров в плеере.
