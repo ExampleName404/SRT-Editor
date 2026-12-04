@@ -43,11 +43,13 @@ internal sealed class OggPcmBuffer : IDisposable
             {
                 if (!closed)
                 {
-                    // VBR Vorbis containers can slightly overestimate total samples; tolerate <= 1s tail variance.
-                    if (written == 0 || length - written > format.AverageBytesPerSecond)
+                    // VBR Vorbis containers can slightly overestimate total samples; tolerate <= 100ms and <= 10% tail variance.
+                    long currentLength = Volatile.Read(ref length);
+                    long maxTailVariance = Math.Min(format.AverageBytesPerSecond / 10, currentLength / 10);
+                    if (written == 0 || currentLength - written > maxTailVariance)
                         throw new InvalidDataException("Звуковая дорожка OGG оборвана.");
-                    if (written < length)
-                        length = written;
+                    if (written < currentLength)
+                        Volatile.Write(ref length, written);
                 }
             }
         }
@@ -81,7 +83,7 @@ internal sealed class OggPcmBuffer : IDisposable
         {
             ObjectDisposedException.ThrowIf(closed, this);
             format = waveFormat;
-            length = checked(frames * waveFormat.BlockAlign);
+            Volatile.Write(ref length, checked(frames * waveFormat.BlockAlign));
             string directory = Path.Combine(Path.GetTempPath(), "SrtEditor", "audio");
             Directory.CreateDirectory(directory);
             pcm = new FileStream(Path.Combine(directory, $"{Guid.NewGuid():N}.pcm"), FileMode.CreateNew,
@@ -138,7 +140,7 @@ internal sealed class OggPcmBuffer : IDisposable
         private long position;
         public CancellationToken Cancellation { get; set; }
         public override WaveFormat WaveFormat => source.format;
-        public override long Length => source.length;
+        public override long Length => Volatile.Read(ref source.length);
         public override long Position
         {
             get => position;

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows.Threading;
 using NAudio.Wave;
 
@@ -11,6 +12,30 @@ internal static class AudioLoadTests
         TimeoutCancelsLoadAndAllowsReopen();
         ReopenDiscardsLateReader();
         CloseSurvivesFailingReaderDispose();
+        OggBufferRejectsInvalidHeaderCleanly();
+    }
+
+    private static void OggBufferRejectsInvalidHeaderCleanly()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"srt-editor-bad-{Guid.NewGuid():N}.ogg");
+        try
+        {
+            File.WriteAllBytes(path, "NOT_AN_OGG_FILE_PAYLOAD"u8.ToArray());
+            bool rejected = false;
+            try
+            {
+                OggPcmBuffer.OpenAsync(path, CancellationToken.None).GetAwaiter().GetResult();
+            }
+            catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException)
+            {
+                rejected = true;
+            }
+            Check.True(rejected, "OggPcmBuffer rejects malformed OGG payloads without hanging.");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static void CloseSurvivesFailingReaderDispose()

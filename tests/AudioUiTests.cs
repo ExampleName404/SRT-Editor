@@ -30,6 +30,7 @@ internal static class AudioUiTests
             SplitTimecodeBlocksSpace(source);
             SecondaryWindowsLoad();
             ThemeIsSelfContainedWithoutFluent(window);
+            DisabledButtonsDimEntireControl(window);
         }
         finally
         {
@@ -124,6 +125,33 @@ internal static class AudioUiTests
         var diffPreview = (RichTextBox)window.FindName("DiffPreview");
         Check.True(diffPreview.ContextMenu is not null && diffPreview.ContextMenu.Items.Count >= 3,
             "Custom styled ContextMenu and items remain attached to DiffPreview.");
+    }
+
+    private static void DisabledButtonsDimEntireControl(MainWindow window)
+    {
+        var undoButton = (Button)window.FindName("SubtitleUndo");
+        Check.True(!undoButton.IsEnabled && undoButton.Template.FindName("Root", undoButton) is FrameworkElement undoRoot &&
+                   undoRoot.Opacity < 0.5,
+            "Disabled toolbar buttons dim their entire root including text.");
+
+        foreach (string styleKey in new[] { "PrimaryButton", "DestructiveButton" })
+        {
+            var button = new Button
+            {
+                Style = (Style)Application.Current.FindResource(styleKey),
+                IsEnabled = false,
+                Content = styleKey
+            };
+            button.Measure(new Size(160, 40));
+            button.Arrange(new Rect(0, 0, 160, 40));
+            button.ApplyTemplate();
+
+            var root = button.Template.FindName("Root", button) as FrameworkElement;
+            var hover = button.Template.FindName("HoverOverlay", button) as FrameworkElement;
+            var pressed = button.Template.FindName("PressedOverlay", button) as FrameworkElement;
+            Check.True(root is not null && hover is not null && pressed is not null && root.Opacity < 0.5,
+                $"{styleKey} keeps Root/HoverOverlay/PressedOverlay and dims the entire disabled button.");
+        }
     }
 
     private static void SetPlaybackReady(AudioPlayback playback)

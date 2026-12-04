@@ -78,7 +78,7 @@ internal static class LiquidGlassWindow
     private static void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
         if (sender is Window { IsVisible: true, Content: UIElement root })
-            AnimateReveal(root, offsetY: 10, durationMs: 220, startOpacity: 0.82);
+            AnimateReveal(root, offsetY: 5, durationMs: 200, startOpacity: 0.86);
     }
 
     private static void OnSourceInitialized(object? sender, EventArgs e)

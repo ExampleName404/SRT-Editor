@@ -272,7 +272,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid RenderTransformOrigin="0.5,0.5">
+                    <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
                             <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
                         </Grid.RenderTransform>
@@ -283,6 +283,9 @@
                         <Border x:Name="HoverOverlay" Background="{StaticResource GlassButtonHoverFill}"
                                 BorderBrush="{StaticResource GlassSpecularRimHover}"
                                 BorderThickness="1" CornerRadius="16" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <Border x:Name="PressedOverlay" Background="#26000000"
+                                CornerRadius="16" Opacity="0"
                                 IsHitTestVisible="False" SnapsToDevicePixels="True" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                                           VerticalAlignment="Center" RecognizesAccessKey="True" />
@@ -317,8 +320,8 @@
                                                          To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
                                         <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
                                                          To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
-                                                         To="0.45" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -329,12 +332,14 @@
                                                          To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
                                         <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
                                                          To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Chrome" Property="Opacity" Value="0.36" />
+                            <Setter TargetName="Root" Property="Opacity" Value="0.38" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -360,7 +365,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid RenderTransformOrigin="0.5,0.5">
+                    <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
                             <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
                         </Grid.RenderTransform>
@@ -371,6 +376,9 @@
                         <Border x:Name="HoverOverlay" Background="{StaticResource PrimaryGlassHoverFill}"
                                 BorderBrush="#D9D6ECFF"
                                 BorderThickness="1" CornerRadius="16" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <Border x:Name="PressedOverlay" Background="#26000000"
+                                CornerRadius="16" Opacity="0"
                                 IsHitTestVisible="False" SnapsToDevicePixels="True" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                                           VerticalAlignment="Center" RecognizesAccessKey="True" />
@@ -405,8 +413,8 @@
                                                          To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
                                         <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
                                                          To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
-                                                         To="0.45" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -417,12 +425,14 @@
                                                          To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
                                         <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
                                                          To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Chrome" Property="Opacity" Value="0.38" />
+                            <Setter TargetName="Root" Property="Opacity" Value="0.38" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -438,7 +448,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid RenderTransformOrigin="0.5,0.5">
+                    <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
                             <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
                         </Grid.RenderTransform>
@@ -449,6 +459,9 @@
                         <Border x:Name="HoverOverlay" Background="{StaticResource DestructiveGlassHoverFill}"
                                 BorderBrush="#B3FF8A80"
                                 BorderThickness="1" CornerRadius="16" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <Border x:Name="PressedOverlay" Background="#26000000"
+                                CornerRadius="16" Opacity="0"
                                 IsHitTestVisible="False" SnapsToDevicePixels="True" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
                                           VerticalAlignment="Center" RecognizesAccessKey="True" />
@@ -483,8 +496,8 @@
                                                          To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
                                         <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
                                                          To="0.965" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
-                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
-                                                         To="0.45" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.085" EasingFunction="{StaticResource LiquidEase}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
@@ -495,12 +508,14 @@
                                                          To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
                                         <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
                                                          To="1.0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Chrome" Property="Opacity" Value="0.38" />
+                            <Setter TargetName="Root" Property="Opacity" Value="0.38" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -1002,9 +1017,9 @@
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="PopupGrid" Storyboard.TargetProperty="Opacity"
-                                                         To="0" Duration="0:0:0.08" />
+                                                         To="0" Duration="0:0:0" />
                                         <DoubleAnimation Storyboard.TargetName="PopupSlide" Storyboard.TargetProperty="Y"
-                                                         To="-6" Duration="0:0:0.08" />
+                                                         To="-6" Duration="0:0:0" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
@@ -1181,9 +1196,9 @@
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetName="MenuGrid" Storyboard.TargetProperty="Opacity"
-                                                         To="0" Duration="0:0:0.08" />
+                                                         To="0" Duration="0:0:0" />
                                         <DoubleAnimation Storyboard.TargetName="MenuSlide" Storyboard.TargetProperty="Y"
-                                                         To="-5" Duration="0:0:0.08" />
+                                                         To="-5" Duration="0:0:0" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
