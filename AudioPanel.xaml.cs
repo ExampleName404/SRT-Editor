@@ -11,12 +11,16 @@ public partial class AudioPanel : UserControl
     private readonly AudioPlayback playback = new();
     private WaveformViewport viewport = WaveformViewport.Full;
     private (double PointerX, WaveformViewport Viewport)? waveformPan;
+    private (WaveformMarkerHit Hit, double? MinMs, double? MaxMs)? markerDrag;
     private double previousProgress;
     private bool updatingPositionSlider;
     private Guid? selectedCueId;
 
     internal event Action? OpenAudioRequested;
     internal event Action<string>? TranscriptionRequested;
+    internal event Func<Guid, bool>? MarkerDragStarted;
+    internal event Action<Guid, WaveformMarkerEdge, long>? MarkerDragMoved;
+    internal event Action<bool>? MarkerDragFinished;
 
     public AudioPanel()
     {
@@ -39,8 +43,10 @@ public partial class AudioPanel : UserControl
 
     internal void Open(string path, IEnumerable<Cue> cues)
     {
+        CompleteMarkerDrag(commit: false);
         EndPositionEdit();
         EndWaveformPan();
+        WaveDisplay.SetHoveredHandle(null);
         SetViewport(WaveformViewport.Full);
         WaveDisplay.SetMarkers(BuildMarkers(cues));
         WaveDisplay.SetSelectedMarker(selectedCueId);
@@ -57,8 +63,10 @@ public partial class AudioPanel : UserControl
 
     internal void Close()
     {
+        CompleteMarkerDrag(commit: false);
         EndPositionEdit();
         EndWaveformPan();
+        WaveDisplay.SetHoveredHandle(null);
         SetViewport(WaveformViewport.Full);
         WaveDisplay.SetDuration(0);
         playback.Close();
@@ -147,8 +155,8 @@ public partial class AudioPanel : UserControl
 
     private void Waveform_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (!playback.CanSeek || playback.Waveform is null || WaveDisplay.ActualWidth <= 0 || waveformPan is not null ||
-            e.LeftButton == MouseButtonState.Pressed)
+        if (!playback.CanSeek || playback.Waveform is null || WaveDisplay.ActualWidth <= 0 ||
+            waveformPan is not null || markerDrag is not null || e.LeftButton == MouseButtonState.Pressed)
             return;
 
         double steps = e.Delta / 120.0;
@@ -283,9 +291,112 @@ public partial class AudioPanel : UserControl
             playback.Seek(e.NewValue);
     }
 
+    internal bool TryBeginMarkerDragAt(Point wavePoint)
+    {
+        if (!playback.CanSeek || waveformPan is not null || markerDrag is not null)
+            return false;
+
+        if (WaveDisplay.HitTestMarkerHandle(wavePoint) is not { } hit)
+            return false;
+
+        WaveformCueMarker? targetMarker = null;
+        foreach (var marker in WaveDisplay.Markers)
+        {
+            if (marker.Id == hit.CueId)
+            {
+                targetMarker = marker;
+                break;
+            }
+        }
+
+        if (targetMarker is not { } cueMarker)
+            return false;
+
+        const double MinCueDurationMs = 10;
+        double minMs;
+        double maxMs;
+        if (hit.Edge == WaveformMarkerEdge.Start)
+        {
+            minMs = 0;
+            maxMs = cueMarker.EndMs is { } end ? Math.Max(0, end - MinCueDurationMs) : playback.TimelineLength;
+        }
+        else
+        {
+            minMs = Math.Min(playback.TimelineLength, cueMarker.StartMs + MinCueDurationMs);
+            maxMs = playback.TimelineLength;
+        }
+
+        if (MarkerDragStarted?.Invoke(hit.CueId) != true)
+            return false;
+
+        markerDrag = (hit, minMs, maxMs);
+        WaveDisplay.SetActiveHandle(hit);
+        WaveDisplay.SetHoveredHandle(hit);
+        WaveSurface.Cursor = Cursors.SizeWE;
+        return true;
+    }
+
+    internal void MoveMarkerDragTo(double waveX)
+    {
+        if (markerDrag is not { } drag || WaveDisplay.ActualWidth <= 0)
+            return;
+
+        double fraction = Math.Clamp(waveX / WaveDisplay.ActualWidth, 0, 1);
+        double rawMs = viewport.ToTrack(fraction) * playback.TimelineLength;
+        double min = drag.MinMs ?? 0;
+        double max = drag.MaxMs ?? playback.TimelineLength;
+        long clampedMs = (long)Math.Round(Math.Clamp(rawMs, Math.Min(min, max), Math.Max(min, max)));
+        WaveDisplay.UpdateMarkerTime(drag.Hit.CueId, drag.Hit.Edge, clampedMs);
+        MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs);
+    }
+
+    internal void CompleteMarkerDrag(bool commit)
+    {
+        if (markerDrag is null)
+            return;
+
+        markerDrag = null;
+        WaveDisplay.SetActiveHandle(null);
+        if (WaveSurface.IsMouseCaptured)
+            WaveSurface.ReleaseMouseCapture();
+        WaveSurface.Cursor = Cursors.Hand;
+        MarkerDragFinished?.Invoke(commit);
+    }
+
+    internal bool CancelActiveMarkerDrag()
+    {
+        if (markerDrag is null)
+            return false;
+
+        CompleteMarkerDrag(commit: false);
+        return true;
+    }
+
     private void Scrub_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (waveformPan is not null || !playback.CanSeek || !((UIElement)sender).CaptureMouse())
+        if (waveformPan is not null || markerDrag is not null || !playback.CanSeek)
+            return;
+
+        if (sender == WaveSurface)
+        {
+            Point wavePoint = e.GetPosition(WaveDisplay);
+            if (WaveDisplay.HitTestMarkerHandle(wavePoint) is not null)
+            {
+                if (!WaveSurface.CaptureMouse())
+                    return;
+
+                if (TryBeginMarkerDragAt(wavePoint))
+                {
+                    e.Handled = true;
+                    return;
+                }
+
+                if (WaveSurface.IsMouseCaptured)
+                    WaveSurface.ReleaseMouseCapture();
+            }
+        }
+
+        if (!((UIElement)sender).CaptureMouse())
             return;
 
         PositionSlider.Focus();
@@ -302,6 +413,14 @@ public partial class AudioPanel : UserControl
 
     private void Scrub_MouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (markerDrag is not null && sender == WaveSurface)
+        {
+            MoveMarkerDragTo(e.GetPosition(WaveDisplay).X);
+            CompleteMarkerDrag(commit: true);
+            e.Handled = true;
+            return;
+        }
+
         if (waveformPan is not null || Mouse.Captured != sender)
             return;
 
@@ -316,7 +435,9 @@ public partial class AudioPanel : UserControl
         if (e.OriginalSource != sender)
             return;
 
-        if (waveformPan is not null && sender == WaveSurface)
+        if (markerDrag is not null && sender == WaveSurface)
+            CompleteMarkerDrag(commit: false);
+        else if (waveformPan is not null && sender == WaveSurface)
             EndWaveformPan();
         else
             playback.EndScrub(canceled: true);
@@ -324,8 +445,8 @@ public partial class AudioPanel : UserControl
 
     private void Waveform_RightButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (!playback.CanSeek || viewport.MaximumStart == 0 || WaveDisplay.ActualWidth <= 0 ||
-            Mouse.Captured is not null || !WaveSurface.CaptureMouse())
+        if (!playback.CanSeek || markerDrag is not null || viewport.MaximumStart == 0 ||
+            WaveDisplay.ActualWidth <= 0 || Mouse.Captured is not null || !WaveSurface.CaptureMouse())
             return;
 
         waveformPan = (e.GetPosition(WaveDisplay).X, viewport);
@@ -335,10 +456,41 @@ public partial class AudioPanel : UserControl
 
     private void Waveform_MouseMove(object sender, MouseEventArgs e)
     {
-        if (waveformPan is null)
+        if (markerDrag is not null)
+        {
+            if (WaveSurface.IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed)
+                MoveMarkerDragTo(e.GetPosition(WaveDisplay).X);
+            return;
+        }
+
+        if (waveformPan is not null)
+        {
+            if (WaveSurface.IsMouseCaptured && e.RightButton == MouseButtonState.Pressed)
+                PanWaveform(e.GetPosition(WaveDisplay).X);
+            return;
+        }
+
+        if (Mouse.Captured == sender && e.LeftButton == MouseButtonState.Pressed)
+        {
             Scrub_MouseMove(sender, e);
-        else if (WaveSurface.IsMouseCaptured && e.RightButton == MouseButtonState.Pressed)
-            PanWaveform(e.GetPosition(WaveDisplay).X);
+            return;
+        }
+
+        if (sender == WaveSurface)
+        {
+            var hit = playback.CanSeek ? WaveDisplay.HitTestMarkerHandle(e.GetPosition(WaveDisplay)) : null;
+            WaveDisplay.SetHoveredHandle(hit);
+            WaveSurface.Cursor = hit is not null ? Cursors.SizeWE : Cursors.Hand;
+        }
+    }
+
+    private void WaveSurface_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (markerDrag is null && waveformPan is null)
+        {
+            WaveDisplay.SetHoveredHandle(null);
+            WaveSurface.Cursor = Cursors.Hand;
+        }
     }
 
     private void Waveform_RightButtonUp(object sender, MouseButtonEventArgs e)

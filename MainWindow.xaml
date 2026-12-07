@@ -338,10 +338,23 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <TextBlock Grid.Row="2" Text="Откройте SRT или добавьте первый блок."
-                                       Visibility="{Binding IsEmpty, Converter={StaticResource VisibleWhenTrue}}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="{StaticResource Muted}" IsHitTestVisible="False" />
+                            <Button x:Name="OpenSrtEmptyPanel" Grid.Row="2" Margin="0,2,0,2"
+                                    Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"
+                                    BorderThickness="1" MinHeight="0" Padding="24"
+                                    Click="OpenSrt_Click" AllowDrop="True"
+                                    PreviewDragOver="OpenSrtPanel_DragOver" PreviewDrop="OpenSrtPanel_Drop"
+                                    Visibility="{Binding IsEmpty, Converter={StaticResource VisibleWhenTrue}}"
+                                    ToolTip="Открыть файл субтитров .srt (Ctrl+O) или перетащите .srt сюда"
+                                    AutomationProperties.Name="Нажмите, чтобы открыть SRT">
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="Нажмите, чтобы открыть SRT"
+                                               FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="SemiBold"
+                                               Foreground="{StaticResource Ink}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="или перетащите файл .srt сюда · можно также добавить первый блок"
+                                               Style="{StaticResource Caption}" Margin="0,6,0,0"
+                                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
                         </Grid>
                     </Border>
 

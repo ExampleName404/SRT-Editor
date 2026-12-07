@@ -1,3 +1,4 @@
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -33,6 +34,7 @@ internal static class AudioUiTests
             ThemeIsSelfContainedWithoutFluent(window);
             DisabledButtonsDimEntireControl(window);
             NonInteractiveTabContentUsesDefaultCursor(window);
+            EmptySrtPanelVisibilityAndDropFilter(window);
             MarkStartShortcutAndWaveformMarkers(window, panel, playback, source);
         }
         finally
@@ -204,6 +206,43 @@ internal static class AudioUiTests
         return args.Cursor;
     }
 
+    private static void EmptySrtPanelVisibilityAndDropFilter(MainWindow window)
+    {
+        var editor = (EditorViewModel)window.DataContext;
+        var openPanel = (Button)window.FindName("OpenSrtEmptyPanel");
+        var content = (FrameworkElement)window.Content;
+
+        Check.True(editor.IsEmpty && openPanel.Visibility == Visibility.Visible && openPanel.AllowDrop,
+            "Empty subtitle list shows the interactive Open SRT panel with drag-and-drop enabled.");
+
+        editor.Add();
+        content.UpdateLayout();
+        Check.True(!editor.IsEmpty && openPanel.Visibility == Visibility.Collapsed,
+            "Adding a cue collapses the Open SRT empty panel.");
+
+        editor.New();
+        content.UpdateLayout();
+        Check.True(editor.IsEmpty && openPanel.Visibility == Visibility.Visible,
+            "Resetting to a new document reveals the Open SRT panel again.");
+
+        string tempSrt = Path.Combine(Path.GetTempPath(), $"srt-editor-drop-{Guid.NewGuid():N}.srt");
+        string tempTxt = Path.Combine(Path.GetTempPath(), $"srt-editor-drop-{Guid.NewGuid():N}.txt");
+        try
+        {
+            File.WriteAllText(tempSrt, "");
+            File.WriteAllText(tempTxt, "");
+            Check.True(MainWindow.FindDroppedSrtPath([tempTxt, tempSrt]) == tempSrt,
+                "Drop filter picks an existing .srt file and skips other extensions.");
+            Check.True(MainWindow.FindDroppedSrtPath([tempTxt, tempSrt + ".missing.srt"]) is null,
+                "Drop filter rejects non-.srt and missing paths.");
+        }
+        finally
+        {
+            File.Delete(tempSrt);
+            File.Delete(tempTxt);
+        }
+    }
+
     private static void MarkStartShortcutAndWaveformMarkers(MainWindow window, AudioPanel panel,
         AudioPlayback playback, HwndSource source)
     {
@@ -259,15 +298,57 @@ internal static class AudioUiTests
             Check.True(wave.Markers.Count == 2 && wave.Markers[0].EndMs == 6125,
                 "FillEnds populates the marker End time on the waveform.");
 
-            content.Measure(new Size(1240, 790));
-            content.Arrange(new Rect(0, 0, 1240, 790));
-            content.UpdateLayout();
+            second.End = "00:00:10,000";
+            editor.FlushPendingEdits();
+
+            wave.Measure(new Size(720, 96));
+            wave.Arrange(new Rect(0, 0, 720, 96));
+            wave.UpdateLayout();
+
+            double seamX = (6125.0 / 20_000.0) * wave.RenderSize.Width;
+            var hitEnd = wave.HitTestMarkerHandle(new Point(seamX - 4, 10));
+            var hitStart = wave.HitTestMarkerHandle(new Point(seamX + 4, 10));
+            Check.True(hitEnd == new WaveformMarkerHit(first.Data.Id, 1, WaveformMarkerEdge.End),
+                "Hovering left of a shared boundary targets the previous cue's End handle.");
+            Check.True(hitStart == new WaveformMarkerHit(second.Data.Id, 2, WaveformMarkerEdge.Start),
+                "Hovering right of a shared boundary targets the next cue's Start handle.");
+            Check.True(wave.HitTestMarkerHandle(new Point(seamX, 45)) is null,
+                "Clicking on the waveform below the flag strip continues to seek instead of grabbing markers.");
+
+            Check.True(panel.TryBeginMarkerDragAt(new Point(seamX - 4, 10)),
+                "Dragging an End flag starts a live timing transaction.");
+            panel.MoveMarkerDragTo((5000.0 / 20_000.0) * wave.RenderSize.Width);
+            panel.CompleteMarkerDrag(commit: true);
+            Check.True(first.End == "00:00:05,000" && wave.Markers[0].EndMs == 5000,
+                "Dragging the End flag updates both the cue timing and waveform marker span.");
+
+            double movedEndX = (5000.0 / 20_000.0) * wave.RenderSize.Width;
+            Check.True(panel.TryBeginMarkerDragAt(new Point(movedEndX - 4, 10)),
+                "Dragging an End flag can start again after moving.");
+            panel.MoveMarkerDragTo((1000.0 / 20_000.0) * wave.RenderSize.Width);
+            panel.CompleteMarkerDrag(commit: true);
+            Check.True(first.End == "00:00:02,510",
+                "Dragging an End flag past Start clamps safely to maintain minimum duration.");
+
+            editor.Undo();
+            editor.Undo();
+            Check.True(first.End == "00:00:06,125", "Each marker drag commits cleanly for single-step Ctrl+Z undo.");
+
+            Check.True(panel.TryBeginMarkerDragAt(new Point(seamX + 4, 10)),
+                "Dragging the Start flag starts cleanly on the right side of the seam.");
+            panel.MoveMarkerDragTo((7500.0 / 20_000.0) * wave.RenderSize.Width);
+            Check.True(window.HandleShortcutKey(Key.Escape, ModifierKeys.None, isRepeat: false, wave) &&
+                       second.Start == "00:00:06,125",
+                "Pressing Escape cancels an active flag drag and restores the original timing.");
+
+            wave.SetHoveredHandle(hitStart);
             var waveBitmap = new RenderTargetBitmap(720, 110, 96, 96, PixelFormats.Pbgra32);
             waveBitmap.Render(wave);
 
             wave.SetViewport(new WaveformViewport(0.05, 0.4));
-            content.UpdateLayout();
+            wave.UpdateLayout();
             waveBitmap.Render(wave);
+            wave.SetHoveredHandle(null);
             wave.SetViewport(WaveformViewport.Full);
 
             tabs.SelectedItem = voiceoverTab;

@@ -114,6 +114,9 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
     private FileVersion? comparisonVersion;
     private string diffSummary = "";
     private IReadOnlyList<PreviewCue> previewRows = [];
+    private Snapshot? dragSnapshot;
+    private bool dragChanged;
+    private string? dragStatus;
 
     public event Action<IReadOnlyList<Cue>>? CuesChanged;
     public event Action? EditRefreshRequested;
@@ -512,6 +515,83 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
         return true;
     }
 
+    internal bool BeginTimeDrag(Guid cueId)
+    {
+        FlushPendingEdits();
+        EndEdit();
+        int index = FindIndexById(cueId);
+        if (index < 0)
+            return false;
+
+        dragSnapshot = new Snapshot(Capture(), Selected is null ? -1 : Rows.IndexOf(Selected));
+        dragChanged = false;
+        dragStatus = null;
+        Selected = Rows[index];
+        return true;
+    }
+
+    internal bool UpdateTimeDrag(Guid cueId, bool isEnd, long milliseconds)
+    {
+        if (dragSnapshot is null)
+            return false;
+
+        int index = FindIndexById(cueId);
+        if (index < 0)
+            return false;
+
+        string formatted = SubtitleTime.Format(Math.Max(0L, milliseconds));
+        var row = Rows[index];
+        var updated = isEnd ? row.Data with { End = formatted } : row.Data with { Start = formatted };
+        if (row.Data != updated)
+        {
+            row.Replace(updated);
+            dragChanged = true;
+            IsDirty = true;
+        }
+
+        dragStatus = $"Блок {index + 1}: {(isEnd ? "конец" : "начало")} → {formatted}";
+        Status = dragStatus;
+        return true;
+    }
+
+    internal void EndTimeDrag(bool commit)
+    {
+        if (dragSnapshot is not { } snapshot)
+            return;
+
+        bool changed = dragChanged;
+        string? finalStatus = dragStatus;
+        dragSnapshot = null;
+        dragChanged = false;
+        dragStatus = null;
+
+        if (!commit)
+        {
+            Restore(snapshot.Cues, snapshot.Selection);
+            Changed();
+            Status = "Изменение тайминга отменено.";
+            return;
+        }
+
+        if (changed)
+        {
+            PushSnapshot(snapshot);
+            Changed();
+            if (finalStatus is not null)
+                Status = finalStatus;
+        }
+    }
+
+    private int FindIndexById(Guid cueId)
+    {
+        for (int index = 0; index < Rows.Count; index++)
+        {
+            if (Rows[index].Data.Id == cueId)
+                return index;
+        }
+        return -1;
+    }
+
     public void FillEnds()
     {
         FlushPendingEdits();
@@ -592,7 +672,12 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
     private void Remember()
     {
         EndEdit();
-        undo.AddLast(new Snapshot(Capture(), Selected is null ? -1 : Rows.IndexOf(Selected)));
+        PushSnapshot(new Snapshot(Capture(), Selected is null ? -1 : Rows.IndexOf(Selected)));
+    }
+
+    private void PushSnapshot(Snapshot snapshot)
+    {
+        undo.AddLast(snapshot);
         if (undo.Count > MaxUndoSteps)
             undo.RemoveFirst();
         Notify(nameof(CanUndo));

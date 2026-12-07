@@ -43,6 +43,7 @@ internal static class EditorTests
         ApplyingVoiceoverCuesIsUndoable();
         CommandsFlushPendingEditsAndReuseNormalizedIds();
         MarkSelectedStartAdvancesAndSupportsUndo();
+        TimeDragCommitsSingleUndoAndSupportsCancel();
         UndoHistoryIsBounded();
     }
 
@@ -91,6 +92,38 @@ internal static class EditorTests
         editor.Undo();
         Check.True(first.Start.Length == 0 && editor.Selected == first,
             "Second undo restores the first row Start and selection.");
+    }
+
+    private static void TimeDragCommitsSingleUndoAndSupportsCancel()
+    {
+        var editor = new EditorViewModel(new VersionStore(Path.Combine(AppContext.BaseDirectory, "unused")));
+        editor.EditRefreshRequested += () => { };
+        var first = editor.Add();
+        first.Start = "00:00:01,000";
+        first.End = "00:00:04,000";
+        var second = editor.Add();
+        second.Start = "00:00:04,000";
+        second.End = "00:00:08,000";
+        editor.FlushPendingEdits();
+
+        Check.True(!editor.BeginTimeDrag(Guid.NewGuid()), "BeginTimeDrag ignores unknown cue IDs.");
+        Check.True(editor.BeginTimeDrag(first.Data.Id) && editor.Selected == first, "BeginTimeDrag selects the dragged cue.");
+        Check.True(editor.UpdateTimeDrag(first.Data.Id, isEnd: true, 3500) &&
+                   editor.UpdateTimeDrag(first.Data.Id, isEnd: true, 3200) &&
+                   editor.UpdateTimeDrag(first.Data.Id, isEnd: true, 3000) &&
+                   first.End == "00:00:03,000",
+            "Repeated drag moves update the cue live before committing.");
+        editor.EndTimeDrag(commit: true);
+        Check.True(first.End == "00:00:03,000" && editor.CanUndo, "Committed drag keeps updated End.");
+
+        editor.Undo();
+        Check.True(first.End == "00:00:04,000", "Multiple drag frames collapse into a single Ctrl+Z Undo step.");
+
+        Check.True(editor.BeginTimeDrag(second.Data.Id) && editor.UpdateTimeDrag(second.Data.Id, isEnd: false, 5000),
+            "Dragging Start previews the updated start timestamp.");
+        Check.True(second.Start == "00:00:05,000", "Start reflects the live drag position.");
+        editor.EndTimeDrag(commit: false);
+        Check.True(second.Start == "00:00:04,000", "Canceling drag restores the pre-drag cue timing.");
     }
 
     private static void CommandsFlushPendingEditsAndReuseNormalizedIds()

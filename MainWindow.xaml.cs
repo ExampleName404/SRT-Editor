@@ -43,6 +43,9 @@ public partial class MainWindow : Window
         editRefreshTimer.Tick += (_, _) => RefreshPendingEdits();
         SoundPanel.OpenAudioRequested += OpenAudio;
         SoundPanel.TranscriptionRequested += TranscribeAudio;
+        SoundPanel.MarkerDragStarted += StartMarkerDrag;
+        SoundPanel.MarkerDragMoved += MoveMarkerDrag;
+        SoundPanel.MarkerDragFinished += FinishMarkerDrag;
         VoiceoverPanel.DraftChanged += VoiceoverChanged;
         VoiceoverPanel.BuildRequested += BuildVoiceoverCues;
         VoiceoverPanel.AutoMarkText = voiceover.MarkAutomatically;
@@ -180,21 +183,60 @@ public partial class MainWindow : Window
             editor.New();
     }
 
+    private void OpenSrt_Click(object sender, RoutedEventArgs e) => OpenDocument();
+
     private void OpenDocument()
     {
         var dialog = new OpenFileDialog { Filter = FileFilter, DefaultExt = ".srt", CheckFileExists = true };
         if (dialog.ShowDialog(this) != true || !ConfirmDocumentChange())
             return;
 
+        LoadSrtFile(dialog.FileName);
+    }
+
+    private void LoadSrtFile(string path)
+    {
         try
         {
-            editor.Open(dialog.FileName);
+            editor.Open(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                                          FormatException or DecoderFallbackException)
         {
             ShowFileError("Не удалось открыть файл.", exception);
         }
+    }
+
+    internal static string? FindDroppedSrtPath(IEnumerable<string>? paths)
+    {
+        if (paths is null)
+            return null;
+
+        foreach (string path in paths)
+        {
+            if (Path.GetExtension(path).Equals(".srt", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+                return path;
+        }
+        return null;
+    }
+
+    private void OpenSrtPanel_DragOver(object sender, DragEventArgs e)
+    {
+        string? path = e.Data.GetDataPresent(DataFormats.FileDrop)
+            ? FindDroppedSrtPath(e.Data.GetData(DataFormats.FileDrop) as string[])
+            : null;
+        e.Effects = path is not null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OpenSrtPanel_Drop(object sender, DragEventArgs e)
+    {
+        string? path = e.Data.GetDataPresent(DataFormats.FileDrop)
+            ? FindDroppedSrtPath(e.Data.GetData(DataFormats.FileDrop) as string[])
+            : null;
+        e.Handled = true;
+        if (path is not null && ConfirmDocumentChange())
+            LoadSrtFile(path);
     }
 
     private bool SaveDocument(bool saveAs = false)
@@ -315,6 +357,10 @@ public partial class MainWindow : Window
         {
             SaveActiveDocument(saveAs: true);
         }
+        else if (modifiers == ModifierKeys.None && key == Key.Escape && SoundPanel.CancelActiveMarkerDrag())
+        {
+            return true;
+        }
         else if (modifiers == ModifierKeys.None && key == Key.Space && SoundPanel.CanTogglePlayback &&
                  originalSource is not (ButtonBase or TextBoxBase { IsReadOnly: false }))
         {
@@ -336,6 +382,21 @@ public partial class MainWindow : Window
 
         return true;
     }
+
+    private bool StartMarkerDrag(Guid cueId)
+    {
+        RefreshPendingEdits();
+        if (!editor.BeginTimeDrag(cueId))
+            return false;
+
+        ScrollToSelected();
+        return true;
+    }
+
+    private void MoveMarkerDrag(Guid cueId, WaveformMarkerEdge edge, long milliseconds) =>
+        editor.UpdateTimeDrag(cueId, edge == WaveformMarkerEdge.End, milliseconds);
+
+    private void FinishMarkerDrag(bool commit) => editor.EndTimeDrag(commit);
 
     private void MarkSelectedCueStart()
     {

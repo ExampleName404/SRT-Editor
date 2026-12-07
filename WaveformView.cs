@@ -5,6 +5,8 @@ using System.Windows.Media;
 namespace SrtEditor;
 
 public readonly record struct WaveformCueMarker(Guid Id, int Number, double StartMs, double? EndMs);
+internal enum WaveformMarkerEdge { Start, End }
+internal readonly record struct WaveformMarkerHit(Guid CueId, int Number, WaveformMarkerEdge Edge);
 
 public sealed class WaveformView : FrameworkElement
 {
@@ -16,7 +18,11 @@ public sealed class WaveformView : FrameworkElement
         nameof(Progress), typeof(double), typeof(WaveformView),
         new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private const double MarkerStripHeight = 17;
+    private const double MarkerStripHeight = 21;
+    private const double StripTop = 2.5;
+    private const double StripBottom = 17.5;
+    private const double StripHeight = StripBottom - StripTop;
+    private const double StripMidY = (StripTop + StripBottom) / 2.0;
 
     private static readonly Typeface MarkerTypeface = new(new FontFamily("Segoe UI Variable, Segoe UI"),
         FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -30,19 +36,66 @@ public sealed class WaveformView : FrameworkElement
     private static readonly Brush PlayheadBrush = MakeBrush(255, 245, 245, 247);
 
     private static readonly Pen MarkerHeaderDivider = MakePen(36, 255, 255, 255, 1);
-    private static readonly Brush CueSpanBrush = MakeBrush(20, 100, 210, 255);
-    private static readonly Brush SelectedCueSpanBrush = MakeBrush(44, 10, 132, 255);
-    private static readonly Brush SelectedCueTopBarBrush = MakeBrush(230, 56, 189, 248);
-    private static readonly Pen CueStartPen = MakePen(185, 139, 216, 255, 1);
-    private static readonly Pen SelectedCueStartPen = MakePen(255, 56, 189, 248, 1.5);
-    private static readonly Pen CueEndPen = MakePen(95, 174, 174, 188, 1, DashStyles.Dash);
-    private static readonly Pen SelectedCueEndPen = MakePen(200, 90, 200, 250, 1.2, DashStyles.Dash);
-    private static readonly Brush BadgeFill = MakeBrush(215, 22, 26, 36);
-    private static readonly Pen BadgeBorder = MakePen(120, 90, 200, 250, 0.8);
-    private static readonly Brush BadgeTextBrush = MakeBrush(240, 245, 248, 255);
-    private static readonly Brush SelectedBadgeFill = MakeBrush(242, 10, 132, 255);
-    private static readonly Pen SelectedBadgeBorder = MakePen(185, 255, 255, 255, 1);
-    private static readonly Brush SelectedBadgeTextBrush = MakeBrush(255, 255, 255, 255);
+    private static readonly Brush FlagTextBrush = MakeBrush(244, 248, 255, 255);
+    private static readonly Brush SelectedFlagTextBrush = MakeBrush(255, 255, 255, 255);
+    private static readonly Brush ActiveFlagOverlay = MakeBrush(40, 255, 255, 255);
+    private static readonly Pen ActiveFlagBorder = MakePen(255, 255, 255, 255, 1.55);
+    private static readonly Brush EndChevronBrush = MakeBrush(225, 244, 248, 255);
+
+    private sealed class MarkerTheme
+    {
+        public MarkerTheme(byte red, byte green, byte blue, byte selRed, byte selGreen, byte selBlue)
+        {
+            LinePen = MakePen(205, red, green, blue, 1.1);
+            SelectedLinePen = MakePen(255, red, green, blue, 1.65);
+            EndPen = MakePen(165, red, green, blue, 1.0, DashStyles.Dash);
+            SelectedEndPen = MakePen(235, red, green, blue, 1.35, DashStyles.Dash);
+            WaveSpanBrush = MakeBrush(18, red, green, blue);
+            SelectedWaveSpanBrush = MakeBrush(40, red, green, blue);
+            StripFillBrush = MakeBrush(28, red, green, blue);
+            SelectedStripFillBrush = MakeBrush(52, red, green, blue);
+            StripBorderPen = MakePen(95, red, green, blue, 0.8);
+            SelectedStripBorderPen = MakePen(180, red, green, blue, 1.0);
+            HatchBrush = CreateHatchBrush(120, red, green, blue, 1.0);
+            SelectedHatchBrush = CreateHatchBrush(195, red, green, blue, 1.2);
+            FlagFill = MakeBrush(228,
+                (byte)Math.Min(255, 20 + red * 0.25),
+                (byte)Math.Min(255, 24 + green * 0.25),
+                (byte)Math.Min(255, 34 + blue * 0.25));
+            FlagBorder = MakePen(220, red, green, blue, 1.0);
+            SelectedFlagFill = MakeBrush(242, selRed, selGreen, selBlue);
+            SelectedFlagBorder = MakePen(230, 255, 255, 255, 1.15);
+            EndAccent = MakeBrush(215, red, green, blue);
+        }
+
+        public Pen LinePen { get; }
+        public Pen SelectedLinePen { get; }
+        public Pen EndPen { get; }
+        public Pen SelectedEndPen { get; }
+        public Brush WaveSpanBrush { get; }
+        public Brush SelectedWaveSpanBrush { get; }
+        public Brush StripFillBrush { get; }
+        public Brush SelectedStripFillBrush { get; }
+        public Pen StripBorderPen { get; }
+        public Pen SelectedStripBorderPen { get; }
+        public DrawingBrush HatchBrush { get; }
+        public DrawingBrush SelectedHatchBrush { get; }
+        public Brush FlagFill { get; }
+        public Pen FlagBorder { get; }
+        public Brush SelectedFlagFill { get; }
+        public Pen SelectedFlagBorder { get; }
+        public Brush EndAccent { get; }
+    }
+
+    private static readonly MarkerTheme[] Palette =
+    [
+        new(90, 200, 250, 14, 138, 212),  // Sky Cyan
+        new(52, 211, 153, 16, 154, 108),  // Mint Teal
+        new(167, 139, 250, 118, 90, 214), // Soft Violet
+        new(251, 191, 36, 198, 132, 12),  // Warm Amber
+        new(251, 113, 133, 212, 68, 94),  // Coral Rose
+        new(96, 165, 250, 48, 118, 224)   // Periwinkle Blue
+    ];
 
     private AudioWaveform? renderedWave;
     private Size renderedSize;
@@ -53,9 +106,12 @@ public sealed class WaveformView : FrameworkElement
     private WaveformCueMarker[] markers = [];
     private double durationMs;
     private Guid? selectedMarkerId;
+    private WaveformMarkerHit? hoveredHandle;
+    private WaveformMarkerHit? activeHandle;
     private Size renderedMarkerSize;
     private double renderedMarkerDpi;
     private DrawingGroup? cachedMarkers;
+    private List<(Rect Bounds, WaveformMarkerHit Hit)> handleHitBoxes = [];
 
     public WaveformView() => IsEnabledChanged += (_, _) => InvalidateVisual();
 
@@ -117,6 +173,67 @@ public sealed class WaveformView : FrameworkElement
         InvalidateVisual();
     }
 
+    internal void SetHoveredHandle(WaveformMarkerHit? value)
+    {
+        if (hoveredHandle == value)
+            return;
+
+        hoveredHandle = value;
+        cachedMarkers = null;
+        InvalidateVisual();
+    }
+
+    internal void SetActiveHandle(WaveformMarkerHit? value)
+    {
+        if (activeHandle == value)
+            return;
+
+        activeHandle = value;
+        cachedMarkers = null;
+        InvalidateVisual();
+    }
+
+    internal bool UpdateMarkerTime(Guid cueId, WaveformMarkerEdge edge, double milliseconds)
+    {
+        for (int index = 0; index < markers.Length; index++)
+        {
+            if (markers[index].Id != cueId)
+                continue;
+
+            var updated = markers.ToArray();
+            updated[index] = edge == WaveformMarkerEdge.End
+                ? updated[index] with { EndMs = milliseconds }
+                : updated[index] with { StartMs = milliseconds };
+            markers = updated;
+            cachedMarkers = null;
+            InvalidateVisual();
+            return true;
+        }
+
+        return false;
+    }
+
+    internal WaveformMarkerHit? HitTestMarkerHandle(Point position)
+    {
+        var size = RenderSize;
+        if (markers.Length == 0 || durationMs <= 0 || size.Height < 36 || size.Width < 1 ||
+            position.Y < 0 || position.Y > MarkerStripHeight + 3)
+            return null;
+
+        double topInset = MarkerStripHeight;
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if (cachedMarkers is null || renderedMarkerSize != size || Math.Abs(renderedMarkerDpi - dpi) > 0.001)
+            EnsureMarkersCache(size, topInset, dpi);
+
+        for (int index = handleHitBoxes.Count - 1; index >= 0; index--)
+        {
+            if (handleHitBoxes[index].Bounds.Contains(position))
+                return handleHitBoxes[index].Hit;
+        }
+
+        return null;
+    }
+
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
@@ -148,16 +265,25 @@ public sealed class WaveformView : FrameworkElement
         {
             double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             if (cachedMarkers is null || renderedMarkerSize != size || Math.Abs(renderedMarkerDpi - dpi) > 0.001)
-            {
-                renderedMarkerSize = size;
-                renderedMarkerDpi = dpi;
-                cachedMarkers = DrawMarkers(markers, durationMs, selectedMarkerId, size, viewport, topInset, dpi);
-            }
+                EnsureMarkersCache(size, topInset, dpi);
             context.DrawDrawing(cachedMarkers);
+        }
+        else
+        {
+            handleHitBoxes = [];
         }
 
         if (IsEnabled && viewport.Contains(Progress))
             DrawPlayhead(context, x, size.Height);
+    }
+
+    private void EnsureMarkersCache(Size size, double topInset, double dpi)
+    {
+        renderedMarkerSize = size;
+        renderedMarkerDpi = dpi;
+        cachedMarkers = DrawMarkers(markers, durationMs, selectedMarkerId, hoveredHandle, activeHandle,
+            size, viewport, topInset, dpi, out var hitBoxes);
+        handleHitBoxes = hitBoxes;
     }
 
     private static void DrawPlayhead(DrawingContext context, double x, double waveHeight)
@@ -216,11 +342,13 @@ public sealed class WaveformView : FrameworkElement
     }
 
     private static DrawingGroup DrawMarkers(WaveformCueMarker[] markers, double durationMs, Guid? selectedId,
-        Size size, WaveformViewport viewport, double topInset, double dpi)
+        WaveformMarkerHit? hovered, WaveformMarkerHit? active, Size size, WaveformViewport viewport,
+        double topInset, double dpi, out List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
     {
         var result = new DrawingGroup();
         var clip = new RectangleGeometry(new Rect(size));
         clip.Freeze();
+        hitBoxes = [];
 
         using (var drawing = result.Open())
         {
@@ -236,9 +364,7 @@ public sealed class WaveformView : FrameworkElement
                     startPixels.Add((int)Math.Round(sx));
             }
 
-            double lastBadgeRight = double.NegativeInfinity;
             WaveformCueMarker? selected = null;
-
             foreach (var marker in markers)
             {
                 if (selectedId.HasValue && marker.Id == selectedId.Value)
@@ -247,82 +373,29 @@ public sealed class WaveformView : FrameworkElement
                     continue;
                 }
 
-                double startX = viewport.ToView(marker.StartMs / durationMs) * size.Width;
-                double? endX = marker.EndMs is { } endMs
-                    ? viewport.ToView(endMs / durationMs) * size.Width
-                    : null;
-
-                if (!IsMarkerVisible(startX, endX, size.Width))
-                    continue;
-
-                if (endX is { } ex)
-                {
-                    double left = Math.Clamp(startX, 0, size.Width);
-                    double right = Math.Clamp(ex, 0, size.Width);
-                    if (right > left)
-                        drawing.DrawRectangle(CueSpanBrush, null, new Rect(left, topInset, right - left, Math.Max(0, size.Height - topInset)));
-
-                    if (ex >= 0 && ex <= size.Width && !HasNearbyStart(startPixels, ex))
-                        drawing.DrawLine(CueEndPen, new Point(ex, topInset), new Point(ex, size.Height));
-                }
-
-                if (startX >= 0 && startX <= size.Width)
-                {
-                    double lineTop = topInset > 0 ? topInset - 2 : 0;
-                    drawing.DrawLine(CueStartPen, new Point(startX, lineTop), new Point(startX, size.Height));
-
-                    if (topInset > 0)
-                    {
-                        var text = CreateBadgeText(marker.Number, MarkerTypeface, BadgeTextBrush, dpi);
-                        double badgeWidth = Math.Max(14, text.Width + 8);
-                        double badgeX = Math.Clamp(startX, 1, Math.Max(1, size.Width - badgeWidth - 1));
-                        if (badgeX >= lastBadgeRight + 2)
-                        {
-                            DrawBadge(drawing, text, badgeX, badgeWidth, BadgeFill, BadgeBorder);
-                            lastBadgeRight = badgeX + badgeWidth;
-                        }
-                    }
-                }
+                DrawCueBackdropAndLines(drawing, marker, selected: false, durationMs, size, viewport, topInset, startPixels);
             }
 
-            if (selected is { } active)
+            if (selected is { } activeBackdrop)
+                DrawCueBackdropAndLines(drawing, activeBackdrop, selected: true, durationMs, size, viewport, topInset, startPixels);
+
+            if (topInset > 0)
             {
-                double startX = viewport.ToView(active.StartMs / durationMs) * size.Width;
-                double? endX = active.EndMs is { } endMs
-                    ? viewport.ToView(endMs / durationMs) * size.Width
-                    : null;
-
-                if (IsMarkerVisible(startX, endX, size.Width))
+                double lastFlagRight = double.NegativeInfinity;
+                foreach (var marker in markers)
                 {
-                    if (endX is { } ex)
-                    {
-                        double left = Math.Clamp(startX, 0, size.Width);
-                        double right = Math.Clamp(ex, 0, size.Width);
-                        if (right > left)
-                        {
-                            drawing.DrawRectangle(SelectedCueSpanBrush, null,
-                                new Rect(left, topInset, right - left, Math.Max(0, size.Height - topInset)));
-                            drawing.DrawRectangle(SelectedCueTopBarBrush, null,
-                                new Rect(left, topInset, right - left, 2));
-                        }
+                    if (selectedId.HasValue && marker.Id == selectedId.Value)
+                        continue;
 
-                        if (ex >= 0 && ex <= size.Width)
-                            drawing.DrawLine(SelectedCueEndPen, new Point(ex, topInset), new Point(ex, size.Height));
-                    }
+                    DrawCueFlags(drawing, marker, selected: false, hovered, active, durationMs, size, viewport,
+                        dpi, ref lastFlagRight, hitBoxes);
+                }
 
-                    if (startX >= 0 && startX <= size.Width)
-                    {
-                        double lineTop = topInset > 0 ? topInset - 2 : 0;
-                        drawing.DrawLine(SelectedCueStartPen, new Point(startX, lineTop), new Point(startX, size.Height));
-
-                        if (topInset > 0)
-                        {
-                            var text = CreateBadgeText(active.Number, SelectedMarkerTypeface, SelectedBadgeTextBrush, dpi);
-                            double badgeWidth = Math.Max(16, text.Width + 9);
-                            double badgeX = Math.Clamp(startX, 1, Math.Max(1, size.Width - badgeWidth - 1));
-                            DrawBadge(drawing, text, badgeX, badgeWidth, SelectedBadgeFill, SelectedBadgeBorder);
-                        }
-                    }
+                if (selected is { } selectedCue)
+                {
+                    double unusedRight = double.NegativeInfinity;
+                    DrawCueFlags(drawing, selectedCue, selected: true, hovered, active, durationMs, size, viewport,
+                        dpi, ref unusedRight, hitBoxes);
                 }
             }
 
@@ -331,6 +404,211 @@ public sealed class WaveformView : FrameworkElement
 
         result.Freeze();
         return result;
+    }
+
+    private static void DrawCueBackdropAndLines(DrawingContext drawing, WaveformCueMarker marker, bool selected,
+        double durationMs, Size size, WaveformViewport viewport, double topInset, HashSet<int> startPixels)
+    {
+        double startX = viewport.ToView(marker.StartMs / durationMs) * size.Width;
+        double? endX = marker.EndMs is { } endMs
+            ? viewport.ToView(endMs / durationMs) * size.Width
+            : null;
+
+        if (!IsMarkerVisible(startX, endX, size.Width))
+            return;
+
+        var theme = Palette[(Math.Max(1, marker.Number) - 1) % Palette.Length];
+        double lineTop = topInset > 0 ? StripBottom : 0;
+
+        if (endX is { } ex)
+        {
+            double left = Math.Clamp(startX, 0, size.Width);
+            double right = Math.Clamp(ex, 0, size.Width);
+            if (right > left)
+            {
+                double spanWidth = right - left;
+                drawing.DrawRectangle(selected ? theme.SelectedWaveSpanBrush : theme.WaveSpanBrush, null,
+                    new Rect(left, topInset, spanWidth, Math.Max(0, size.Height - topInset)));
+
+                if (topInset > 0)
+                {
+                    var stripRect = new Rect(left, StripTop, spanWidth, StripHeight);
+                    drawing.DrawRectangle(selected ? theme.SelectedStripFillBrush : theme.StripFillBrush, null, stripRect);
+                    drawing.DrawRectangle(selected ? theme.SelectedHatchBrush : theme.HatchBrush, null, stripRect);
+                    var borderPen = selected ? theme.SelectedStripBorderPen : theme.StripBorderPen;
+                    drawing.DrawLine(borderPen, new Point(left, StripTop), new Point(right, StripTop));
+                    drawing.DrawLine(borderPen, new Point(left, StripBottom), new Point(right, StripBottom));
+                }
+            }
+
+            if (ex >= 0 && ex <= size.Width && (selected || !HasNearbyStart(startPixels, ex)))
+                drawing.DrawLine(selected ? theme.SelectedEndPen : theme.EndPen, new Point(ex, lineTop), new Point(ex, size.Height));
+        }
+
+        if (startX >= 0 && startX <= size.Width)
+            drawing.DrawLine(selected ? theme.SelectedLinePen : theme.LinePen, new Point(startX, lineTop), new Point(startX, size.Height));
+    }
+
+    private static void DrawCueFlags(DrawingContext drawing, WaveformCueMarker marker, bool selected,
+        WaveformMarkerHit? hovered, WaveformMarkerHit? active, double durationMs, Size size,
+        WaveformViewport viewport, double dpi, ref double lastFlagRight,
+        List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
+    {
+        double startX = viewport.ToView(marker.StartMs / durationMs) * size.Width;
+        double? endX = marker.EndMs is { } endMs
+            ? viewport.ToView(endMs / durationMs) * size.Width
+            : null;
+
+        if (!IsMarkerVisible(startX, endX, size.Width))
+            return;
+
+        var theme = Palette[(Math.Max(1, marker.Number) - 1) % Palette.Length];
+        var typeface = selected ? SelectedMarkerTypeface : MarkerTypeface;
+        var text = CreateBadgeText(marker.Number, typeface, selected ? SelectedFlagTextBrush : FlagTextBrush, dpi);
+        double desiredStartW = Math.Max(18, text.Width + 12);
+
+        double startFlagW = 0;
+        double endFlagW = 0;
+        bool drawStart = startX >= 0 && startX <= size.Width;
+        bool drawEnd = endX is { } exPos && exPos >= 0 && exPos <= size.Width;
+
+        if (endX is { } ex)
+        {
+            double spanW = ex - startX;
+            if (spanW >= desiredStartW + 10)
+            {
+                startFlagW = desiredStartW;
+                endFlagW = 10;
+            }
+            else if (spanW >= 14)
+            {
+                startFlagW = Math.Max(8, Math.Min(desiredStartW, spanW - 7));
+                endFlagW = 6;
+            }
+            else if (selected)
+            {
+                startFlagW = Math.Clamp(spanW * 0.55, 6, 12);
+                endFlagW = Math.Clamp(spanW - startFlagW, 5, 9);
+            }
+            else
+            {
+                startFlagW = 10;
+                drawEnd = false;
+            }
+        }
+        else
+        {
+            startFlagW = desiredStartW;
+            drawEnd = false;
+        }
+
+        if (drawStart && !selected && startX < lastFlagRight + 2)
+            drawStart = false;
+
+        bool highlightStart = IsHandleEmphasized(marker.Id, WaveformMarkerEdge.Start, hovered, active);
+        bool highlightEnd = IsHandleEmphasized(marker.Id, WaveformMarkerEdge.End, hovered, active);
+
+        if (drawEnd && endX is { } endRight)
+        {
+            DrawLeftFlag(drawing, endRight, endFlagW, theme, selected, highlightEnd);
+            hitBoxes.Add((new Rect(endRight - endFlagW - 2, 0, endFlagW + 2, MarkerStripHeight + 2),
+                new WaveformMarkerHit(marker.Id, marker.Number, WaveformMarkerEdge.End)));
+            lastFlagRight = Math.Max(lastFlagRight, endRight);
+        }
+
+        if (drawStart)
+        {
+            bool showNumber = startFlagW >= text.Width + 7;
+            DrawRightFlag(drawing, startX, startFlagW, showNumber ? text : null, theme, selected, highlightStart);
+            hitBoxes.Add((new Rect(startX, 0, startFlagW + 2, MarkerStripHeight + 2),
+                new WaveformMarkerHit(marker.Id, marker.Number, WaveformMarkerEdge.Start)));
+            lastFlagRight = Math.Max(lastFlagRight, startX + startFlagW);
+        }
+    }
+
+    private static bool IsHandleEmphasized(Guid cueId, WaveformMarkerEdge edge,
+        WaveformMarkerHit? hovered, WaveformMarkerHit? active) =>
+        (hovered is { } h && h.CueId == cueId && h.Edge == edge) ||
+        (active is { } a && a.CueId == cueId && a.Edge == edge);
+
+    private static void DrawRightFlag(DrawingContext drawing, double startX, double width, FormattedText? text,
+        MarkerTheme theme, bool selected, bool emphasized)
+    {
+        const double tipWidth = 4.5;
+        double tipBaseX = Math.Max(startX + 1.5, startX + width - tipWidth);
+        double tipX = startX + width;
+
+        var shape = new StreamGeometry();
+        using (var path = shape.Open())
+        {
+            path.BeginFigure(new Point(startX, StripTop), isFilled: true, isClosed: true);
+            path.PolyLineTo([
+                new Point(tipBaseX, StripTop),
+                new Point(tipX, StripMidY),
+                new Point(tipBaseX, StripBottom),
+                new Point(startX, StripBottom)
+            ], isStroked: true, isSmoothJoin: false);
+        }
+        shape.Freeze();
+
+        var fill = selected ? theme.SelectedFlagFill : theme.FlagFill;
+        var border = emphasized ? ActiveFlagBorder : (selected ? theme.SelectedFlagBorder : theme.FlagBorder);
+        drawing.DrawGeometry(fill, border, shape);
+        if (emphasized)
+            drawing.DrawGeometry(ActiveFlagOverlay, null, shape);
+
+        if (text is not null)
+        {
+            double contentW = Math.Max(0, tipBaseX - startX);
+            double textX = startX + Math.Max(1.5, (contentW - text.Width) / 2.0 + 0.5);
+            double textY = StripTop + Math.Max(0, (StripHeight - text.Height) / 2.0) - 0.5;
+            drawing.DrawText(text, new Point(textX, textY));
+        }
+    }
+
+    private static void DrawLeftFlag(DrawingContext drawing, double endX, double width,
+        MarkerTheme theme, bool selected, bool emphasized)
+    {
+        double tipWidth = Math.Min(4.0, width * 0.45);
+        double tipX = endX - width;
+        double tipBaseX = Math.Min(endX - 1.5, tipX + tipWidth);
+
+        var shape = new StreamGeometry();
+        using (var path = shape.Open())
+        {
+            path.BeginFigure(new Point(endX, StripTop), isFilled: true, isClosed: true);
+            path.PolyLineTo([
+                new Point(tipBaseX, StripTop),
+                new Point(tipX, StripMidY),
+                new Point(tipBaseX, StripBottom),
+                new Point(endX, StripBottom)
+            ], isStroked: true, isSmoothJoin: false);
+        }
+        shape.Freeze();
+
+        var fill = selected ? theme.SelectedFlagFill : theme.FlagFill;
+        var border = emphasized ? ActiveFlagBorder : (selected ? theme.SelectedFlagBorder : theme.FlagBorder);
+        drawing.DrawGeometry(fill, border, shape);
+        if (emphasized)
+            drawing.DrawGeometry(ActiveFlagOverlay, null, shape);
+
+        if (width >= 9)
+        {
+            double cx = (endX + tipBaseX) / 2.0;
+            var chevron = new StreamGeometry();
+            using (var path = chevron.Open())
+            {
+                path.BeginFigure(new Point(cx + 1.2, StripMidY - 2.6), isFilled: false, isClosed: false);
+                path.PolyLineTo([
+                    new Point(cx - 1.6, StripMidY),
+                    new Point(cx + 1.2, StripMidY + 2.6)
+                ], isStroked: true, isSmoothJoin: false);
+            }
+            chevron.Freeze();
+            var chevronPen = new Pen(selected ? EndChevronBrush : theme.EndAccent, 1.3);
+            chevronPen.Freeze();
+            drawing.DrawGeometry(null, chevronPen, chevron);
+        }
     }
 
     private static bool IsMarkerVisible(double startX, double? endX, double width)
@@ -348,17 +626,31 @@ public sealed class WaveformView : FrameworkElement
 
     private static FormattedText CreateBadgeText(int number, Typeface typeface, Brush foreground, double dpi) =>
         new(number.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, typeface, 10, foreground, dpi);
+            FlowDirection.LeftToRight, typeface, 9.5, foreground, dpi);
 
-    private static void DrawBadge(DrawingContext drawing, FormattedText text, double badgeX, double badgeWidth,
-        Brush fill, Pen border)
+    private static DrawingBrush CreateHatchBrush(byte alpha, byte red, byte green, byte blue, double thickness)
     {
-        const double badgeY = 1.5;
-        const double badgeHeight = 13.5;
-        drawing.DrawRoundedRectangle(fill, border, new Rect(badgeX, badgeY, badgeWidth, badgeHeight), 4.5, 4.5);
-        double textX = badgeX + (badgeWidth - text.Width) / 2;
-        double textY = badgeY + Math.Max(0, (badgeHeight - text.Height) / 2) - 0.5;
-        drawing.DrawText(text, new Point(textX, textY));
+        var pen = MakePen(alpha, red, green, blue, thickness);
+        var group = new DrawingGroup();
+        using (var dc = group.Open())
+        {
+            dc.DrawLine(pen, new Point(0, 7), new Point(7, 0));
+            dc.DrawLine(pen, new Point(-1, 1), new Point(1, -1));
+            dc.DrawLine(pen, new Point(6, 8), new Point(8, 6));
+        }
+        group.Freeze();
+
+        var brush = new DrawingBrush(group)
+        {
+            TileMode = TileMode.Tile,
+            Viewport = new Rect(0, 0, 7, 7),
+            ViewportUnits = BrushMappingMode.Absolute,
+            Viewbox = new Rect(0, 0, 7, 7),
+            ViewboxUnits = BrushMappingMode.Absolute,
+            Stretch = Stretch.None
+        };
+        brush.Freeze();
+        return brush;
     }
 
     private static StreamGeometry BuildEnvelope(AudioWaveform wave, int lane, double width, double middle, double scale,
