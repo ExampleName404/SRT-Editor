@@ -124,6 +124,25 @@ internal static class EditorTests
         Check.True(second.Start == "00:00:05,000", "Start reflects the live drag position.");
         editor.EndTimeDrag(commit: false);
         Check.True(second.Start == "00:00:04,000", "Canceling drag restores the pre-drag cue timing.");
+
+        Check.True(editor.BeginTimeDrag(first.Data.Id), "BeginTimeDrag starts coupled neighbor transaction.");
+        Check.True(editor.UpdateTimeDrag(first.Data.Id, isEnd: true, 5000,
+                second.Data.Id, neighborIsEnd: false, 5000, neighborPushed: true),
+            "Coupled drag pushes the neighbor cue forward cleanly.");
+        Check.True(first.End == "00:00:05,000" && second.Start == "00:00:05,000",
+            "Both End and neighbor Start update synchronously.");
+        editor.EndTimeDrag(commit: true);
+        editor.Undo();
+        Check.True(first.End == "00:00:04,000" && second.Start == "00:00:04,000",
+            "One Ctrl+Z rolls back both the dragged cue and its pushed neighbor.");
+
+        int undoBefore = editor.UndoDepth;
+        Check.True(editor.BeginTimeDrag(first.Data.Id), "BeginTimeDrag tracks return-to-origin drags.");
+        editor.UpdateTimeDrag(first.Data.Id, isEnd: true, 5000, second.Data.Id, neighborIsEnd: false, 5000, neighborPushed: true);
+        editor.UpdateTimeDrag(first.Data.Id, isEnd: true, 4000, second.Data.Id, neighborIsEnd: false, 4000, neighborPushed: false);
+        editor.EndTimeDrag(commit: true);
+        Check.True(first.End == "00:00:04,000" && second.Start == "00:00:04,000" && editor.UndoDepth == undoBefore,
+            "Returning to baseline restores both timings without pushing a no-op Undo step.");
     }
 
     private static void CommandsFlushPendingEditsAndReuseNormalizedIds()

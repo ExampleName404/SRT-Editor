@@ -341,6 +341,51 @@ internal static class AudioUiTests
                        second.Start == "00:00:06,125",
                 "Pressing Escape cancels an active flag drag and restores the original timing.");
 
+            // Elastic neighbor push & spring-back when dragging End past next block's Start (2500..5000 vs 6125..10000)
+            Check.True(panel.TryBeginMarkerDragAt(new Point(seamX - 4, 10)),
+                "Setup drag moves cue 1 End back to 5s to create a gap before cue 2.");
+            panel.MoveMarkerDragTo((5000.0 / 20_000.0) * wave.RenderSize.Width);
+            panel.CompleteMarkerDrag(commit: true);
+            double firstEndAt5000X = (5000.0 / 20_000.0) * wave.RenderSize.Width;
+
+            Check.True(panel.TryBeginMarkerDragAt(new Point(firstEndAt5000X - 4, 10)),
+                "Begin coupled End-flag drag on cue 1.");
+            panel.MoveMarkerDragTo((7500.0 / 20_000.0) * wave.RenderSize.Width);
+            Check.True(first.End == "00:00:07,500" && second.Start == "00:00:07,500" &&
+                       wave.Markers[1].StartMs == 7500,
+                "Dragging End into next block pushes next block Start forward without overlap.");
+
+            panel.MoveMarkerDragTo((4500.0 / 20_000.0) * wave.RenderSize.Width);
+            Check.True(first.End == "00:00:04,500" && second.Start == "00:00:06,125" &&
+                       wave.Markers[1].StartMs == 6125,
+                "Dragging End back before releasing springs next block Start back to its original position.");
+
+            panel.MoveMarkerDragTo((12000.0 / 20_000.0) * wave.RenderSize.Width);
+            Check.True(first.End == "00:00:09,990" && second.Start == "00:00:09,990",
+                "Pushing into next block stops cleanly before collapsing next block below 10ms.");
+
+            panel.MoveMarkerDragTo((7200.0 / 20_000.0) * wave.RenderSize.Width);
+            panel.CompleteMarkerDrag(commit: true);
+            Check.True(first.End == "00:00:07,200" && second.Start == "00:00:07,200",
+                "Committing pushed boundary keeps non-overlapping adjacent timings.");
+            editor.Undo();
+            Check.True(first.End == "00:00:05,000" && second.Start == "00:00:06,125",
+                "One Ctrl+Z restores both cue 1 End and cue 2 Start to their pre-drag positions.");
+
+            // Symmetrical Start push & spring-back (dragging cue 2 Start left past cue 1 End at 5000)
+            Check.True(panel.TryBeginMarkerDragAt(new Point(seamX + 4, 10)),
+                "Begin coupled Start-flag drag on cue 2.");
+            panel.MoveMarkerDragTo((3500.0 / 20_000.0) * wave.RenderSize.Width);
+            Check.True(first.End == "00:00:03,500" && second.Start == "00:00:03,500",
+                "Dragging Start left into previous block pushes previous block End backward.");
+            panel.MoveMarkerDragTo((5500.0 / 20_000.0) * wave.RenderSize.Width);
+            Check.True(first.End == "00:00:05,000" && second.Start == "00:00:05,500",
+                "Pulling Start back right springs previous block End back to its original timestamp.");
+            Check.True(window.HandleShortcutKey(Key.Escape, ModifierKeys.None, isRepeat: false, wave) &&
+                       first.End == "00:00:05,000" && second.Start == "00:00:06,125",
+                "Canceling Start push restores both cues cleanly.");
+            editor.Undo();
+
             wave.SetHoveredHandle(hitStart);
             var waveBitmap = new RenderTargetBitmap(720, 110, 96, 96, PixelFormats.Pbgra32);
             waveBitmap.Render(wave);

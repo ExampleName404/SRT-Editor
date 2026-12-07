@@ -133,6 +133,7 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
     public bool HasMultipleCues => Rows.Count > 1;
     public bool HasSelection => Selected is not null;
     public bool CanUndo => undo.Count > 0;
+    internal int UndoDepth => undo.Count;
 
     public CueRow? Selected
     {
@@ -530,7 +531,9 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
         return true;
     }
 
-    internal bool UpdateTimeDrag(Guid cueId, bool isEnd, long milliseconds)
+    internal bool UpdateTimeDrag(Guid cueId, bool isEnd, long milliseconds,
+        Guid? neighborCueId = null, bool neighborIsEnd = false, long neighborMilliseconds = 0,
+        bool neighborPushed = false)
     {
         if (dragSnapshot is null)
             return false;
@@ -549,7 +552,32 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
             IsDirty = true;
         }
 
-        dragStatus = $"Блок {index + 1}: {(isEnd ? "конец" : "начало")} → {formatted}";
+        int neighborIndex = -1;
+        if (neighborCueId.HasValue)
+        {
+            neighborIndex = FindIndexById(neighborCueId.Value);
+            if (neighborIndex >= 0)
+            {
+                string neighborFormatted = SubtitleTime.Format(Math.Max(0L, neighborMilliseconds));
+                var neighborRow = Rows[neighborIndex];
+                var neighborUpdated = neighborIsEnd
+                    ? neighborRow.Data with { End = neighborFormatted }
+                    : neighborRow.Data with { Start = neighborFormatted };
+                if (neighborRow.Data != neighborUpdated)
+                {
+                    neighborRow.Replace(neighborUpdated);
+                    dragChanged = true;
+                    IsDirty = true;
+                }
+            }
+        }
+
+        string suffix = neighborPushed && neighborIndex >= 0
+            ? neighborIsEnd
+                ? $" (сдвинут конец блока {neighborIndex + 1})"
+                : $" (сдвинуто начало блока {neighborIndex + 1})"
+            : "";
+        dragStatus = $"Блок {index + 1}: {(isEnd ? "конец" : "начало")} → {formatted}{suffix}";
         Status = dragStatus;
         return true;
     }
@@ -573,12 +601,17 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
             return;
         }
 
-        if (changed)
+        bool actuallyChanged = !Capture().SequenceEqual(snapshot.Cues);
+        if (actuallyChanged)
         {
             PushSnapshot(snapshot);
             Changed();
             if (finalStatus is not null)
                 Status = finalStatus;
+        }
+        else if (changed)
+        {
+            Changed();
         }
     }
 

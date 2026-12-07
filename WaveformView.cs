@@ -193,24 +193,41 @@ public sealed class WaveformView : FrameworkElement
         InvalidateVisual();
     }
 
-    internal bool UpdateMarkerTime(Guid cueId, WaveformMarkerEdge edge, double milliseconds)
+    internal bool UpdateMarkerTime(Guid cueId, WaveformMarkerEdge edge, double milliseconds) =>
+        UpdateMarkerTimes(cueId, edge, milliseconds);
+
+    internal bool UpdateMarkerTimes(Guid cueId, WaveformMarkerEdge edge, double milliseconds,
+        Guid? neighborCueId = null, WaveformMarkerEdge neighborEdge = default, double neighborMilliseconds = 0)
     {
+        int primaryIndex = -1;
+        int neighborIndex = -1;
         for (int index = 0; index < markers.Length; index++)
         {
-            if (markers[index].Id != cueId)
-                continue;
-
-            var updated = markers.ToArray();
-            updated[index] = edge == WaveformMarkerEdge.End
-                ? updated[index] with { EndMs = milliseconds }
-                : updated[index] with { StartMs = milliseconds };
-            markers = updated;
-            cachedMarkers = null;
-            InvalidateVisual();
-            return true;
+            if (markers[index].Id == cueId)
+                primaryIndex = index;
+            else if (neighborCueId.HasValue && markers[index].Id == neighborCueId.Value)
+                neighborIndex = index;
         }
 
-        return false;
+        if (primaryIndex < 0)
+            return false;
+
+        var updated = markers.ToArray();
+        updated[primaryIndex] = edge == WaveformMarkerEdge.End
+            ? updated[primaryIndex] with { EndMs = milliseconds }
+            : updated[primaryIndex] with { StartMs = milliseconds };
+
+        if (neighborIndex >= 0)
+        {
+            updated[neighborIndex] = neighborEdge == WaveformMarkerEdge.End
+                ? updated[neighborIndex] with { EndMs = neighborMilliseconds }
+                : updated[neighborIndex] with { StartMs = neighborMilliseconds };
+        }
+
+        markers = updated;
+        cachedMarkers = null;
+        InvalidateVisual();
+        return true;
     }
 
     internal WaveformMarkerHit? HitTestMarkerHandle(Point position)

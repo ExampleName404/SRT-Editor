@@ -8,10 +8,19 @@ namespace SrtEditor;
 
 public partial class AudioPanel : UserControl
 {
+    private readonly record struct DragNeighbor(Guid CueId, WaveformMarkerEdge Edge, long OriginalMs);
+    private readonly record struct MarkerDragState(
+        WaveformMarkerHit Hit,
+        double MinMs,
+        double MaxMs,
+        DragNeighbor? Neighbor,
+        double OriginX,
+        bool HasMoved);
+
     private readonly AudioPlayback playback = new();
     private WaveformViewport viewport = WaveformViewport.Full;
     private (double PointerX, WaveformViewport Viewport)? waveformPan;
-    private (WaveformMarkerHit Hit, double? MinMs, double? MaxMs)? markerDrag;
+    private MarkerDragState? markerDrag;
     private double previousProgress;
     private bool updatingPositionSlider;
     private Guid? selectedCueId;
@@ -19,7 +28,7 @@ public partial class AudioPanel : UserControl
     internal event Action? OpenAudioRequested;
     internal event Action<string>? TranscriptionRequested;
     internal event Func<Guid, bool>? MarkerDragStarted;
-    internal event Action<Guid, WaveformMarkerEdge, long>? MarkerDragMoved;
+    internal event Action<Guid, WaveformMarkerEdge, long, Guid?, WaveformMarkerEdge, long, bool>? MarkerDragMoved;
     internal event Action<bool>? MarkerDragFinished;
 
     public AudioPanel()
@@ -315,25 +324,111 @@ public partial class AudioPanel : UserControl
         const double MinCueDurationMs = 10;
         double minMs;
         double maxMs;
-        if (hit.Edge == WaveformMarkerEdge.Start)
-        {
-            minMs = 0;
-            maxMs = cueMarker.EndMs is { } end ? Math.Max(0, end - MinCueDurationMs) : playback.TimelineLength;
-        }
-        else
+        DragNeighbor? neighbor = null;
+        var markers = WaveDisplay.Markers;
+
+        if (hit.Edge == WaveformMarkerEdge.End)
         {
             minMs = Math.Min(playback.TimelineLength, cueMarker.StartMs + MinCueDurationMs);
             maxMs = playback.TimelineLength;
+
+            WaveformCueMarker? next = FindNextMarker(markers, cueMarker, cueMarker.StartMs + 2 * MinCueDurationMs);
+            if (next is { } nb)
+            {
+                neighbor = new DragNeighbor(nb.Id, WaveformMarkerEdge.Start, (long)Math.Round(nb.StartMs));
+                if (nb.EndMs is { } nextEnd)
+                {
+                    maxMs = Math.Min(playback.TimelineLength, nextEnd - MinCueDurationMs);
+                }
+                else if (FindEarliestAfter(markers, cueMarker.Id, nb) is { } afterNext &&
+                         afterNext.StartMs - MinCueDurationMs >= minMs)
+                {
+                    maxMs = Math.Min(playback.TimelineLength, afterNext.StartMs - MinCueDurationMs);
+                }
+            }
+        }
+        else
+        {
+            maxMs = cueMarker.EndMs is { } end ? Math.Max(0, end - MinCueDurationMs) : playback.TimelineLength;
+            minMs = 0;
+
+            WaveformCueMarker? prev = FindPreviousMarker(markers, cueMarker, maxMs, MinCueDurationMs);
+            if (prev is { } nb)
+            {
+                neighbor = new DragNeighbor(nb.Id, WaveformMarkerEdge.End, (long)Math.Round(nb.EndMs!.Value));
+                minMs = Math.Max(0, nb.StartMs + MinCueDurationMs);
+            }
         }
 
         if (MarkerDragStarted?.Invoke(hit.CueId) != true)
             return false;
 
-        markerDrag = (hit, minMs, maxMs);
+        markerDrag = new MarkerDragState(hit, minMs, maxMs, neighbor, wavePoint.X, HasMoved: false);
         WaveDisplay.SetActiveHandle(hit);
         WaveDisplay.SetHoveredHandle(hit);
         WaveSurface.Cursor = Cursors.SizeWE;
         return true;
+    }
+
+    private static WaveformCueMarker? FindNextMarker(IReadOnlyList<WaveformCueMarker> markers,
+        WaveformCueMarker current, double minRequiredEndMs)
+    {
+        WaveformCueMarker? best = null;
+        foreach (var candidate in markers)
+        {
+            if (candidate.Id == current.Id)
+                continue;
+            if (candidate.StartMs < current.StartMs ||
+                (candidate.StartMs == current.StartMs && candidate.Number <= current.Number))
+                continue;
+            if (candidate.EndMs is { } candidateEnd && candidateEnd < minRequiredEndMs)
+                continue;
+
+            if (best is not { } b || candidate.StartMs < b.StartMs ||
+                (candidate.StartMs == b.StartMs && candidate.Number < b.Number))
+                best = candidate;
+        }
+        return best;
+    }
+
+    private static WaveformCueMarker? FindEarliestAfter(IReadOnlyList<WaveformCueMarker> markers,
+        Guid primaryId, WaveformCueMarker anchor)
+    {
+        WaveformCueMarker? best = null;
+        foreach (var candidate in markers)
+        {
+            if (candidate.Id == primaryId || candidate.Id == anchor.Id)
+                continue;
+            if (candidate.StartMs < anchor.StartMs ||
+                (candidate.StartMs == anchor.StartMs && candidate.Number <= anchor.Number))
+                continue;
+
+            if (best is not { } b || candidate.StartMs < b.StartMs ||
+                (candidate.StartMs == b.StartMs && candidate.Number < b.Number))
+                best = candidate;
+        }
+        return best;
+    }
+
+    private static WaveformCueMarker? FindPreviousMarker(IReadOnlyList<WaveformCueMarker> markers,
+        WaveformCueMarker current, double maxMs, double minCueDurationMs)
+    {
+        WaveformCueMarker? best = null;
+        foreach (var candidate in markers)
+        {
+            if (candidate.Id == current.Id || candidate.EndMs is not { } candidateEnd)
+                continue;
+            if (candidate.StartMs > current.StartMs ||
+                (candidate.StartMs == current.StartMs && candidate.Number >= current.Number))
+                continue;
+            if (candidate.StartMs + minCueDurationMs > maxMs)
+                continue;
+
+            if (best is not { } b || candidateEnd > b.EndMs!.Value ||
+                (candidateEnd == b.EndMs!.Value && candidate.Number > b.Number))
+                best = candidate;
+        }
+        return best;
     }
 
     internal void MoveMarkerDragTo(double waveX)
@@ -341,13 +436,35 @@ public partial class AudioPanel : UserControl
         if (markerDrag is not { } drag || WaveDisplay.ActualWidth <= 0)
             return;
 
+        markerDrag = drag with { HasMoved = true };
         double fraction = Math.Clamp(waveX / WaveDisplay.ActualWidth, 0, 1);
         double rawMs = viewport.ToTrack(fraction) * playback.TimelineLength;
-        double min = drag.MinMs ?? 0;
-        double max = drag.MaxMs ?? playback.TimelineLength;
-        long clampedMs = (long)Math.Round(Math.Clamp(rawMs, Math.Min(min, max), Math.Max(min, max)));
-        WaveDisplay.UpdateMarkerTime(drag.Hit.CueId, drag.Hit.Edge, clampedMs);
-        MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs);
+        long clampedMs = (long)Math.Round(Math.Clamp(rawMs,
+            Math.Min(drag.MinMs, drag.MaxMs), Math.Max(drag.MinMs, drag.MaxMs)));
+
+        if (drag.Neighbor is { } nb)
+        {
+            long neighborMs;
+            bool neighborPushed;
+            if (drag.Hit.Edge == WaveformMarkerEdge.End)
+            {
+                neighborMs = Math.Max(nb.OriginalMs, clampedMs);
+                neighborPushed = clampedMs > nb.OriginalMs;
+            }
+            else
+            {
+                neighborMs = Math.Min(nb.OriginalMs, clampedMs);
+                neighborPushed = clampedMs < nb.OriginalMs;
+            }
+
+            WaveDisplay.UpdateMarkerTimes(drag.Hit.CueId, drag.Hit.Edge, clampedMs, nb.CueId, nb.Edge, neighborMs);
+            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs, nb.CueId, nb.Edge, neighborMs, neighborPushed);
+        }
+        else
+        {
+            WaveDisplay.UpdateMarkerTimes(drag.Hit.CueId, drag.Hit.Edge, clampedMs);
+            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs, null, default, 0, false);
+        }
     }
 
     internal void CompleteMarkerDrag(bool commit)
@@ -413,9 +530,10 @@ public partial class AudioPanel : UserControl
 
     private void Scrub_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (markerDrag is not null && sender == WaveSurface)
+        if (markerDrag is { } drag && sender == WaveSurface)
         {
-            MoveMarkerDragTo(e.GetPosition(WaveDisplay).X);
+            if (drag.HasMoved)
+                MoveMarkerDragTo(e.GetPosition(WaveDisplay).X);
             CompleteMarkerDrag(commit: true);
             e.Handled = true;
             return;
@@ -456,10 +574,14 @@ public partial class AudioPanel : UserControl
 
     private void Waveform_MouseMove(object sender, MouseEventArgs e)
     {
-        if (markerDrag is not null)
+        if (markerDrag is { } drag)
         {
             if (WaveSurface.IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed)
-                MoveMarkerDragTo(e.GetPosition(WaveDisplay).X);
+            {
+                double x = e.GetPosition(WaveDisplay).X;
+                if (drag.HasMoved || Math.Abs(x - drag.OriginX) >= 2.0)
+                    MoveMarkerDragTo(x);
+            }
             return;
         }
 

@@ -393,8 +393,10 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void MoveMarkerDrag(Guid cueId, WaveformMarkerEdge edge, long milliseconds) =>
-        editor.UpdateTimeDrag(cueId, edge == WaveformMarkerEdge.End, milliseconds);
+    private void MoveMarkerDrag(Guid cueId, WaveformMarkerEdge edge, long milliseconds,
+        Guid? neighborCueId, WaveformMarkerEdge neighborEdge, long neighborMilliseconds, bool neighborPushed) =>
+        editor.UpdateTimeDrag(cueId, edge == WaveformMarkerEdge.End, milliseconds,
+            neighborCueId, neighborEdge == WaveformMarkerEdge.End, neighborMilliseconds, neighborPushed);
 
     private void FinishMarkerDrag(bool commit) => editor.EndTimeDrag(commit);
 
