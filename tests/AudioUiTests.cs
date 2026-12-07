@@ -38,6 +38,7 @@ internal static class AudioUiTests
             AudioPanelSupportsDragAndDrop(panel);
             VerticalSplittersResizeColumns(window, panel);
             DenseAndTouchingWaveformFlagsStayVisible(panel);
+            TimeOffsetShiftsProjectionWithoutChangingSrt(window, panel, playback, source);
             MarkStartShortcutAndWaveformMarkers(window, panel, playback, source);
         }
         finally
@@ -541,6 +542,155 @@ internal static class AudioUiTests
                        splitter.ResizeBehavior == GridResizeBehavior.PreviousAndNext &&
                        splitter.Cursor == Cursors.SizeWE,
                 "Vertical GridSplitter uses PreviousAndNext column resizing with SizeWE cursor.");
+        }
+    }
+
+    private static void TimeOffsetShiftsProjectionWithoutChangingSrt(MainWindow window, AudioPanel panel,
+        AudioPlayback playback, HwndSource source)
+    {
+        Check.True(AudioPanel.TryParseOffsetMilliseconds("", out long zeroMs) && zeroMs == 0 &&
+                   AudioPanel.TryParseOffsetMilliseconds("  ", out zeroMs) && zeroMs == 0 &&
+                   AudioPanel.TryParseOffsetMilliseconds("0", out zeroMs) && zeroMs == 0 &&
+                   AudioPanel.TryParseOffsetMilliseconds("-0", out zeroMs) && zeroMs == 0 &&
+                   AudioPanel.TryParseOffsetMilliseconds("1", out long oneSec) && oneSec == 1000 &&
+                   AudioPanel.TryParseOffsetMilliseconds("+1.5", out long posMs) && posMs == 1500 &&
+                   AudioPanel.TryParseOffsetMilliseconds("1,250", out long commaMs) && commaMs == 1250 &&
+                   AudioPanel.TryParseOffsetMilliseconds("-0.5", out long negHalf) && negHalf == -500 &&
+                   AudioPanel.TryParseOffsetMilliseconds("−2", out long unicodeMinus) && unicodeMinus == -2000 &&
+                   AudioPanel.TryParseOffsetMilliseconds("00:00:03,000", out long clockPos) && clockPos == 3000 &&
+                   AudioPanel.TryParseOffsetMilliseconds("-00:00:01,500", out long clockNeg) && clockNeg == -1500,
+            "Offset parser accepts empty, zero, signed seconds, and signed HH:MM:SS,MS formats.");
+
+        foreach (string bad in new[] { "abc", "-", "+", "+ 1", "1.2.3", "1.1234", "999999999" })
+        {
+            Check.True(!AudioPanel.TryParseOffsetMilliseconds(bad, out _),
+                $"Offset parser rejects invalid input '{bad}'.");
+        }
+
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var setFile = typeof(AudioPlayback).GetMethod("SetFile", members)!;
+        var editor = (EditorViewModel)window.DataContext;
+        var wave = (WaveformView)panel.FindName("WaveDisplay");
+        var cueList = (ListBox)window.FindName("CueList");
+        var offsetInput = (TextBox)panel.FindName("OffsetInput");
+        var resetOffset = (Button)panel.FindName("ResetOffsetButton");
+        var positionError = (TextBlock)panel.FindName("PositionError");
+        var content = (FrameworkElement)window.Content;
+
+        try
+        {
+            setFile.Invoke(playback, ["sample.wav"]);
+            content.UpdateLayout();
+
+            var first = editor.Add();
+            first.Start = "00:00:00,000";
+            first.End = "00:00:02,000";
+            first.Text = "Первая";
+            var second = editor.Add();
+            second.Start = "00:00:04,000";
+            second.End = "00:00:06,000";
+            second.Text = "Вторая";
+            editor.FlushPendingEdits();
+
+            offsetInput.Text = "1";
+            Check.True(panel.OffsetMilliseconds == 1000 && playback.SubtitleOffsetMilliseconds == 1000 &&
+                       resetOffset.Visibility == Visibility.Visible,
+                "Positive time offset updates AudioPanel and AudioPlayback and reveals the reset button.");
+
+            Check.True(first.Start == "00:00:00,000" && first.End == "00:00:02,000" &&
+                       second.Start == "00:00:04,000" && second.End == "00:00:06,000",
+                "Applying a positive offset keeps SRT cue timings anchored from zero.");
+
+            Check.True(wave.Markers.Count == 2 &&
+                       wave.Markers[0].StartMs == 1000 && wave.Markers[0].EndMs == 3000 &&
+                       wave.Markers[1].StartMs == 5000 && wave.Markers[1].EndMs == 7000,
+                "Waveform markers project forward by +1s on the audio timeline.");
+
+            playback.Seek(500);
+            Check.True(playback.Caption == "", "Caption stays blank before the offset-shifted start at 500ms.");
+            playback.Seek(1500);
+            Check.True(playback.Caption == "Первая", "Caption appears at 1500ms when +1s offset shifts 0..2s block.");
+            playback.Seek(2500);
+            Check.True(playback.Caption == "Первая", "Caption remains active at 2500ms during projected interval.");
+            playback.Seek(3500);
+            Check.True(playback.Caption == "", "Caption clears after 3000ms projected end.");
+            playback.Seek(5500);
+            Check.True(playback.Caption == "Вторая", "Second block caption projects onto 5000..7000ms.");
+
+            Check.True(!RaisePreviewKey(offsetInput, source, Key.Space) && !playback.IsPlaying,
+                "Space inside the offset textbox does not toggle audio playback.");
+
+            wave.Measure(new Size(720, 96));
+            wave.Arrange(new Rect(0, 0, 720, 96));
+            wave.UpdateLayout();
+
+            double endFlagX = 3000.0 / 20_000.0 * wave.RenderSize.Width;
+            Check.True(panel.TryBeginMarkerDragAt(new Point(endFlagX - 4, 10)),
+                "Projected End flag is hit-testable at its shifted audio coordinate (3000ms).");
+            panel.MoveMarkerDragTo(4500.0 / 20_000.0 * wave.RenderSize.Width);
+            panel.CompleteMarkerDrag(commit: true);
+            Check.True(first.End == "00:00:03,500" && first.Start == "00:00:00,000" &&
+                       wave.Markers[0].EndMs == 4500,
+                "Dragging an End flag at 4500ms audio converts back to 3500ms in SRT while keeping Start at zero.");
+
+            double startFlagX = 1000.0 / 20_000.0 * wave.RenderSize.Width;
+            Check.True(panel.TryBeginMarkerDragAt(new Point(startFlagX + 4, 10)),
+                "Projected Start flag is hit-testable at 1000ms audio.");
+            panel.MoveMarkerDragTo(0);
+            panel.CompleteMarkerDrag(commit: true);
+            Check.True(first.Start == "00:00:00,000" && wave.Markers[0].StartMs == 1000,
+                "Dragging Start past audio zero stops at the offset floor so SRT timing cannot go negative.");
+
+            editor.Selected = second;
+            playback.Seek(3500);
+            Check.True(RaisePreviewKey(cueList, source, Key.M) && second.Start == "00:00:02,500",
+                "Pressing M at 3500ms audio with +1s offset stamps 00:00:02,500 into SRT.");
+
+            editor.Selected = first;
+            playback.Seek(500);
+            Check.True(RaisePreviewKey(cueList, source, Key.M) && first.Start == "00:00:00,000",
+                "Pressing M before the offset start clamps SRT Start safely to 00:00:00,000.");
+
+            first.Start = "00:00:02,000";
+            first.End = "00:00:04,000";
+            second.Start = "00:00:04,500";
+            editor.FlushPendingEdits();
+            offsetInput.Text = "-0.5";
+            Check.True(panel.OffsetMilliseconds == -500 &&
+                       wave.Markers[0].StartMs == 1500 && wave.Markers[0].EndMs == 3500 &&
+                       first.Start == "00:00:02,000",
+                "Negative time offset shifts waveform markers earlier without modifying SRT timings.");
+            playback.Seek(1600);
+            Check.True(playback.Caption == "Первая", "Negative offset activates caption earlier on audio.");
+            playback.Seek(3600);
+            Check.True(playback.Caption == "", "Negative offset ends caption earlier on audio.");
+
+            offsetInput.Text = "abc";
+            Check.True(RaisePreviewKey(offsetInput, source, Key.Enter) &&
+                       positionError.Visibility == Visibility.Visible &&
+                       offsetInput.ReadLocalValue(Control.BorderBrushProperty) != DependencyProperty.UnsetValue &&
+                       panel.OffsetMilliseconds == -500,
+                "Confirming an invalid offset displays an error banner and preserves the previous offset.");
+
+            Check.True(RaisePreviewKey(offsetInput, source, Key.Escape) &&
+                       offsetInput.Text == "-0.5" &&
+                       positionError.Visibility == Visibility.Collapsed &&
+                       offsetInput.ReadLocalValue(Control.BorderBrushProperty) == DependencyProperty.UnsetValue &&
+                       panel.OffsetMilliseconds == -500,
+                "Pressing Escape reverts invalid offset text and clears error state.");
+
+            resetOffset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check.True(panel.OffsetMilliseconds == 0 && playback.SubtitleOffsetMilliseconds == 0 &&
+                       offsetInput.Text == "" && resetOffset.Visibility == Visibility.Collapsed &&
+                       wave.Markers[0].StartMs == 2000 && wave.Markers[0].EndMs == 4000,
+                "Clicking the reset button zeros the offset and restores direct 1:1 projection.");
+        }
+        finally
+        {
+            panel.SetSubtitleOffset(0);
+            setFile.Invoke(playback, [null]);
+            editor.New();
+            content.UpdateLayout();
         }
     }
 

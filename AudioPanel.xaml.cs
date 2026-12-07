@@ -12,6 +12,7 @@ public partial class AudioPanel : UserControl
     private const double SnapApproachPixels = 9.0;
     private const double SnapBreakawayPixels = 14.0;
     private const double SnapRearmPixels = 12.0;
+    private const long MaxOffsetMilliseconds = 359_999_999L;
 
     private static readonly HashSet<string> SupportedAudioExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -33,6 +34,12 @@ public partial class AudioPanel : UserControl
     private WaveformViewport viewport = WaveformViewport.Full;
     private (double PointerX, WaveformViewport Viewport)? waveformPan;
     private MarkerDragState? markerDrag;
+    private Cue[] currentCues = [];
+    private long offsetMilliseconds;
+    private string lastValidOffsetText = "";
+    private bool updatingOffsetInput;
+    private string? positionErrorMessage;
+    private string? offsetErrorMessage;
     private double previousProgress;
     private bool updatingPositionSlider;
     private Guid? selectedCueId;
@@ -68,7 +75,57 @@ public partial class AudioPanel : UserControl
     }
 
     internal bool CanTogglePlayback => playback.IsReady;
+    internal long OffsetMilliseconds => offsetMilliseconds;
     internal long CapturePositionMilliseconds() => playback.CapturePositionMilliseconds();
+    internal long CaptureSubtitlePositionMilliseconds() =>
+        Math.Max(0L, playback.CapturePositionMilliseconds() - offsetMilliseconds);
+
+    internal void SetSubtitleOffset(long milliseconds)
+    {
+        long clamped = Math.Clamp(milliseconds, -MaxOffsetMilliseconds, MaxOffsetMilliseconds);
+        string formatted = clamped == 0
+            ? ""
+            : FormattableString.Invariant($"{clamped / 1000.0:0.###}");
+
+        updatingOffsetInput = true;
+        try
+        {
+            OffsetInput.Text = formatted;
+        }
+        finally
+        {
+            updatingOffsetInput = false;
+        }
+
+        lastValidOffsetText = formatted;
+        ClearOffsetError();
+        UpdateResetOffsetButton();
+        ApplySubtitleOffset(clamped);
+    }
+
+    internal static bool TryParseOffsetMilliseconds(string? input, out long milliseconds)
+    {
+        milliseconds = 0;
+        if (string.IsNullOrWhiteSpace(input))
+            return true;
+
+        var span = input.AsSpan().Trim();
+        int sign = 1;
+        if (span[0] is '+' or '-' or '−')
+        {
+            if (span[0] is '-' or '−')
+                sign = -1;
+            span = span[1..];
+            if (span.IsEmpty || char.IsWhiteSpace(span[0]))
+                return false;
+        }
+
+        if (!SubtitleTime.TryParse(span.ToString(), out long magnitude) || magnitude > MaxOffsetMilliseconds)
+            return false;
+
+        milliseconds = sign < 0 ? -magnitude : magnitude;
+        return true;
+    }
 
     internal void SetSelectedCue(Guid? cueId)
     {
@@ -84,17 +141,19 @@ public partial class AudioPanel : UserControl
         WaveDisplay.SetHoveredHandle(null);
         WaveDisplay.SetSnapGuideMs(null);
         SetViewport(WaveformViewport.Full);
-        WaveDisplay.SetMarkers(BuildMarkers(cues));
+        currentCues = cues.ToArray();
+        WaveDisplay.SetMarkers(BuildMarkers(currentCues, offsetMilliseconds));
         WaveDisplay.SetSelectedMarker(selectedCueId);
         WaveDisplay.SetDuration(0);
-        playback.Open(path, cues);
+        playback.SetSubtitleOffset(offsetMilliseconds);
+        playback.Open(path, currentCues);
     }
 
     internal void UpdateCues(IEnumerable<Cue> cues)
     {
-        var materialized = cues as IReadOnlyCollection<Cue> ?? cues.ToArray();
-        WaveDisplay.SetMarkers(BuildMarkers(materialized));
-        playback.ReplaceCues(materialized);
+        currentCues = cues.ToArray();
+        WaveDisplay.SetMarkers(BuildMarkers(currentCues, offsetMilliseconds));
+        playback.ReplaceCues(currentCues);
     }
 
     internal void Close()
@@ -109,7 +168,7 @@ public partial class AudioPanel : UserControl
         playback.Close();
     }
 
-    private static WaveformCueMarker[] BuildMarkers(IEnumerable<Cue> cues)
+    private static WaveformCueMarker[] BuildMarkers(IEnumerable<Cue> cues, long offsetMs)
     {
         var result = new List<WaveformCueMarker>();
         int number = 0;
@@ -119,8 +178,11 @@ public partial class AudioPanel : UserControl
             if (!SubtitleTime.TryParse(cue.Start, out long startMs))
                 continue;
 
-            double? endMs = SubtitleTime.TryParse(cue.End, out long end) && end > startMs ? end : null;
-            result.Add(new WaveformCueMarker(cue.Id, number, startMs, endMs));
+            double projectedStart = startMs + offsetMs;
+            double? projectedEnd = SubtitleTime.TryParse(cue.End, out long end) && end > startMs
+                ? end + offsetMs
+                : null;
+            result.Add(new WaveformCueMarker(cue.Id, number, projectedStart, projectedEnd));
         }
 
         return result.ToArray();
@@ -342,15 +404,192 @@ public partial class AudioPanel : UserControl
 
     private void ClearPositionError()
     {
-        PositionError.Visibility = Visibility.Collapsed;
+        positionErrorMessage = null;
         PositionInput.ClearValue(BorderBrushProperty);
+        UpdateErrorBanner();
     }
 
     private void ShowPositionError(string message)
     {
-        PositionError.Text = message;
-        PositionError.Visibility = Visibility.Visible;
+        positionErrorMessage = message;
         PositionInput.SetResourceReference(BorderBrushProperty, "Error");
+        UpdateErrorBanner();
+    }
+
+    private void ClearOffsetError()
+    {
+        offsetErrorMessage = null;
+        OffsetInput.ClearValue(BorderBrushProperty);
+        UpdateErrorBanner();
+    }
+
+    private void ShowOffsetError(string message)
+    {
+        offsetErrorMessage = message;
+        OffsetInput.SetResourceReference(BorderBrushProperty, "Error");
+        UpdateErrorBanner();
+    }
+
+    private void UpdateErrorBanner()
+    {
+        string? message = positionErrorMessage ?? offsetErrorMessage;
+        if (message is { Length: > 0 })
+        {
+            PositionError.Text = message;
+            PositionError.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            PositionError.Text = "";
+            PositionError.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateResetOffsetButton() =>
+        ResetOffsetButton.Visibility = OffsetInput.Text.Length > 0 || offsetMilliseconds != 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    private void ApplySubtitleOffset(long milliseconds)
+    {
+        if (offsetMilliseconds == milliseconds)
+        {
+            UpdateResetOffsetButton();
+            return;
+        }
+
+        CompleteMarkerDrag(commit: false);
+        offsetMilliseconds = milliseconds;
+        UpdateResetOffsetButton();
+        WaveDisplay.SetMarkers(BuildMarkers(currentCues, offsetMilliseconds));
+        playback.SetSubtitleOffset(offsetMilliseconds);
+    }
+
+    private void MoveFocusOutOfOffsetInput()
+    {
+        if (PositionSlider.IsEnabled)
+            PositionSlider.Focus();
+        else
+            Keyboard.ClearFocus();
+    }
+
+    private static bool IsPartialOffsetInput(string text)
+    {
+        var span = text.AsSpan().Trim();
+        if (span.IsEmpty)
+            return true;
+
+        if (span[0] is '+' or '-' or '−')
+        {
+            span = span[1..];
+            if (span.IsEmpty)
+                return true;
+            if (char.IsWhiteSpace(span[0]))
+                return false;
+        }
+
+        int colons = 0;
+        int decimals = 0;
+        int digitsAfterDecimal = 0;
+        foreach (char ch in span)
+        {
+            if (ch is >= '0' and <= '9')
+            {
+                if (decimals > 0 && ++digitsAfterDecimal > 3)
+                    return false;
+            }
+            else if (ch == ':')
+            {
+                if (decimals > 0 || ++colons > 2)
+                    return false;
+            }
+            else if (ch is '.' or ',')
+            {
+                if (++decimals > 1)
+                    return false;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void OffsetInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (updatingOffsetInput)
+            return;
+
+        UpdateResetOffsetButton();
+        if (TryParseOffsetMilliseconds(OffsetInput.Text, out long parsed))
+        {
+            lastValidOffsetText = OffsetInput.Text;
+            ClearOffsetError();
+            ApplySubtitleOffset(parsed);
+            return;
+        }
+
+        if (OffsetInput.IsKeyboardFocused && IsPartialOffsetInput(OffsetInput.Text))
+            ClearOffsetError();
+        else
+            OffsetInput.SetResourceReference(BorderBrushProperty, "Error");
+    }
+
+    private void OffsetInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Escape))
+            return;
+
+        e.Handled = true;
+        if (e.Key == Key.Enter)
+        {
+            if (!TryParseOffsetMilliseconds(OffsetInput.Text, out long parsed))
+            {
+                ShowOffsetError("Поправка: секунды (например, 1.5 или -0.5) или 00:00:01,500.");
+                return;
+            }
+
+            lastValidOffsetText = OffsetInput.Text;
+            ClearOffsetError();
+            ApplySubtitleOffset(parsed);
+            MoveFocusOutOfOffsetInput();
+            return;
+        }
+
+        updatingOffsetInput = true;
+        try
+        {
+            OffsetInput.Text = lastValidOffsetText;
+        }
+        finally
+        {
+            updatingOffsetInput = false;
+        }
+
+        ClearOffsetError();
+        UpdateResetOffsetButton();
+        MoveFocusOutOfOffsetInput();
+    }
+
+    private void OffsetInput_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (TryParseOffsetMilliseconds(OffsetInput.Text, out long parsed))
+        {
+            lastValidOffsetText = OffsetInput.Text;
+            ClearOffsetError();
+            ApplySubtitleOffset(parsed);
+            return;
+        }
+
+        ShowOffsetError("Поправка: секунды (например, 1.5 или -0.5) или 00:00:01,500.");
+    }
+
+    private void ResetOffset_Click(object sender, RoutedEventArgs e)
+    {
+        SetSubtitleOffset(0);
+        if (PositionSlider.IsEnabled)
+            PositionSlider.Focus();
     }
 
     private void EndPositionEdit()
@@ -392,6 +631,7 @@ public partial class AudioPanel : UserControl
             return false;
 
         const double MinCueDurationMs = 10;
+        double minAudioStartMs = Math.Max(0.0, offsetMilliseconds);
         double minMs;
         double maxMs;
         DragNeighbor? neighbor = null;
@@ -399,7 +639,7 @@ public partial class AudioPanel : UserControl
 
         if (hit.Edge == WaveformMarkerEdge.End)
         {
-            minMs = Math.Min(playback.TimelineLength, cueMarker.StartMs + MinCueDurationMs);
+            minMs = Math.Max(0.0, Math.Min(playback.TimelineLength, cueMarker.StartMs + MinCueDurationMs));
             maxMs = playback.TimelineLength;
 
             WaveformCueMarker? next = FindNextMarker(markers, cueMarker, cueMarker.StartMs + 2 * MinCueDurationMs);
@@ -419,16 +659,19 @@ public partial class AudioPanel : UserControl
         }
         else
         {
-            maxMs = cueMarker.EndMs is { } end ? Math.Max(0, end - MinCueDurationMs) : playback.TimelineLength;
-            minMs = 0;
+            maxMs = cueMarker.EndMs is { } end ? Math.Max(minAudioStartMs, end - MinCueDurationMs) : playback.TimelineLength;
+            minMs = minAudioStartMs;
 
             WaveformCueMarker? prev = FindPreviousMarker(markers, cueMarker, maxMs, MinCueDurationMs);
             if (prev is { } nb)
             {
                 neighbor = new DragNeighbor(nb.Id, WaveformMarkerEdge.End, (long)Math.Round(nb.EndMs!.Value));
-                minMs = Math.Max(0, nb.StartMs + MinCueDurationMs);
+                minMs = Math.Max(minAudioStartMs, nb.StartMs + MinCueDurationMs);
             }
         }
+
+        if (minMs > maxMs || minMs > playback.TimelineLength)
+            return false;
 
         if (MarkerDragStarted?.Invoke(hit.CueId) != true)
             return false;
@@ -571,17 +814,20 @@ public partial class AudioPanel : UserControl
 
             WaveDisplay.SetSnapGuideMs(neighborSnapped ? nb.OriginalMs : null);
             WaveDisplay.UpdateMarkerTimes(drag.Hit.CueId, drag.Hit.Edge, clampedMs, nb.CueId, nb.Edge, neighborMs);
-            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs,
-                nb.CueId, nb.Edge, neighborMs, neighborPushed, neighborSnapped);
+            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, ToSubtitleMilliseconds(clampedMs),
+                nb.CueId, nb.Edge, ToSubtitleMilliseconds(neighborMs), neighborPushed, neighborSnapped);
         }
         else
         {
             markerDrag = drag with { HasMoved = true };
             WaveDisplay.SetSnapGuideMs(null);
             WaveDisplay.UpdateMarkerTimes(drag.Hit.CueId, drag.Hit.Edge, clampedMs);
-            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs, null, default, 0, false, false);
+            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, ToSubtitleMilliseconds(clampedMs), null, default, 0, false, false);
         }
     }
+
+    private long ToSubtitleMilliseconds(long audioMilliseconds) =>
+        Math.Max(0L, audioMilliseconds - offsetMilliseconds);
 
     internal void CompleteMarkerDrag(bool commit)
     {

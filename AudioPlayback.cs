@@ -37,6 +37,7 @@ internal sealed class AudioPlayback : ObservableModel
     private double playOrigin;
     private double volume = 0.8;
     private double? scrubOrigin;
+    private long subtitleOffsetMilliseconds;
 
     public AudioPlayback() : this(TimeSpan.FromSeconds(30), OpenAudioSourceAsync)
     {
@@ -65,6 +66,7 @@ internal sealed class AudioPlayback : ObservableModel
     public double Position => position;
     public double TimelineLength => duration > 0 ? duration : 1;
     public double Progress => duration > 0 ? position / duration : 0;
+    public long SubtitleOffsetMilliseconds => subtitleOffsetMilliseconds;
     public string Caption { get => caption; private set => Set(ref caption, value); }
     public string? ErrorDetails { get => errorDetails; private set => Set(ref errorDetails, value); }
     public AudioWaveform? Waveform { get => waveform; private set => Set(ref waveform, value); }
@@ -114,6 +116,15 @@ internal sealed class AudioPlayback : ObservableModel
             return;
 
         track = new SubtitlePlaybackTrack(cues);
+        UpdateCaption();
+    }
+
+    public void SetSubtitleOffset(long milliseconds)
+    {
+        if (subtitleOffsetMilliseconds == milliseconds)
+            return;
+
+        subtitleOffsetMilliseconds = milliseconds;
         UpdateCaption();
     }
 
@@ -486,7 +497,7 @@ internal sealed class AudioPlayback : ObservableModel
 
     private void UpdateCaption() =>
         Caption = IsReady && (state != PlaybackState.Ended || scrubOrigin.HasValue)
-            ? track.At((long)position)
+            ? track.At((long)position - subtitleOffsetMilliseconds)
             : "";
 
     private void SetDuration(double milliseconds)

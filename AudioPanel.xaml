@@ -19,14 +19,49 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Width="132" Margin="0,0,8,0" VerticalAlignment="Top">
-                    <Button Content="Открыть аудио…" Click="OpenAudio_Click" FontSize="12" MinHeight="26" Padding="8,2"
+                    <Button Content="Открыть аудио…" Click="OpenAudio_Click" FontSize="12" MinHeight="25" Padding="8,2"
                             HorizontalAlignment="Stretch" />
-                    <Button x:Name="TranscribeButton" Content="Распознать речь…" Click="Transcribe_Click" FontSize="12" MinHeight="26" Padding="8,2"
-                            Margin="0,5,0,0" HorizontalAlignment="Stretch"
+                    <Button x:Name="TranscribeButton" Content="Распознать речь…" Click="Transcribe_Click" FontSize="12" MinHeight="25" Padding="8,2"
+                            Margin="0,4,0,0" HorizontalAlignment="Stretch"
                             IsEnabled="{Binding IsReady}" Visibility="{Binding HasSource, Converter={StaticResource VisibleWhenTrue}}" />
-                    <Button Content="Закрыть аудио" Click="Close_Click" Style="{StaticResource DestructiveButton}" FontSize="12" MinHeight="26" Padding="8,2"
-                            Margin="0,5,0,0" HorizontalAlignment="Stretch"
+                    <Button Content="Закрыть аудио" Click="Close_Click" Style="{StaticResource DestructiveButton}" FontSize="12" MinHeight="25" Padding="8,2"
+                            Margin="0,4,0,0" HorizontalAlignment="Stretch"
                             Visibility="{Binding HasSource, Converter={StaticResource VisibleWhenTrue}}" />
+                    <StackPanel Margin="0,6,0,0">
+                        <DockPanel LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left" Text="Поправка (с)" Style="{StaticResource Caption}"
+                                       FontSize="11" VerticalAlignment="Center" />
+                            <Button x:Name="ResetOffsetButton" DockPanel.Dock="Right" Content="×"
+                                    Style="{StaticResource ToolbarGlassButton}"
+                                    Click="ResetOffset_Click" MinHeight="16" MinWidth="18" Padding="4,0" FontSize="11"
+                                    Visibility="Collapsed"
+                                    ToolTip="Сбросить поправку времени в 0"
+                                    AutomationProperties.Name="Сбросить поправку времени" />
+                        </DockPanel>
+                        <Grid Margin="0,2,0,0">
+                            <TextBox x:Name="OffsetInput" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                     Padding="7,2" MinHeight="24" VerticalContentAlignment="Center"
+                                     TextChanged="OffsetInput_TextChanged"
+                                     PreviewKeyDown="OffsetInput_PreviewKeyDown"
+                                     LostKeyboardFocus="OffsetInput_LostKeyboardFocus"
+                                     ToolTip="Смещение проекции субтитров на аудио (секунды, например 1.5 или -0.5, либо 00:00:01,500). В SRT тайминги остаются от нуля, а на волне и при воспроизведении сдвигаются."
+                                     AutomationProperties.Name="Поправка времени в секундах" />
+                            <TextBlock Text="0" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                       Foreground="{StaticResource Subtle}" Margin="8,0,6,0"
+                                       VerticalAlignment="Center" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=OffsetInput}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
                 <Grid Grid.Column="1">
                     <Grid.RowDefinitions>

@@ -15,8 +15,8 @@ public partial class MainWindow : Window
 {
     private const string FileFilter = "Субтитры SRT (*.srt)|*.srt|Все файлы (*.*)|*.*";
     private const string AudioFilter = "Аудиофайлы|*.wav;*.mp3;*.ogg;*.oga;*.opus;*.m4a;*.aac;*.flac;*.wma|Все файлы (*.*)|*.*";
-    private const double DefaultAudioPanelHeight = 172;
-    private const double MinimumAudioPanelHeight = 148;
+    private const double DefaultAudioPanelHeight = 176;
+    private const double MinimumAudioPanelHeight = 154;
     private readonly EditorViewModel editor = new(
         new VersionStore(Path.Combine(AppContext.BaseDirectory, "cache", "versions")))
     {
@@ -423,7 +423,7 @@ public partial class MainWindow : Window
 
         RefreshPendingEdits();
         bool focusInCueList = CueList.IsKeyboardFocusWithin;
-        if (!editor.MarkSelectedStart(SoundPanel.CapturePositionMilliseconds()))
+        if (!editor.MarkSelectedStart(SoundPanel.CaptureSubtitlePositionMilliseconds()))
             return;
 
         ScrollToSelected();
