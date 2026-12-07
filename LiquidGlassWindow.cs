@@ -34,6 +34,7 @@ internal static class LiquidGlassWindow
 
     public static void Apply(Window window)
     {
+        ShiftToolTip.Attach(window);
         window.SourceInitialized += OnSourceInitialized;
         window.Loaded += OnWindowLoaded;
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero)

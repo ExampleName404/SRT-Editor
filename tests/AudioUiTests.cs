@@ -2,6 +2,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -39,6 +40,7 @@ internal static class AudioUiTests
             VerticalSplittersResizeColumns(window, panel);
             DenseAndTouchingWaveformFlagsStayVisible(panel);
             TimeOffsetShiftsProjectionWithoutChangingSrt(window, panel, playback, source);
+            ToolTipsRequireShiftModifier(window, panel, source);
             MarkStartShortcutAndWaveformMarkers(window, panel, playback, source);
         }
         finally
@@ -692,6 +694,123 @@ internal static class AudioUiTests
             editor.New();
             content.UpdateLayout();
         }
+    }
+
+    private static void ToolTipsRequireShiftModifier(MainWindow window, AudioPanel panel, HwndSource source)
+    {
+        var previousModifiers = ShiftToolTip.ModifiersProvider;
+        var previousMouse = ShiftToolTip.MouseButtonDownProvider;
+
+        try
+        {
+            var waveSurface = (Border)panel.FindName("WaveSurface");
+            var waveDisplay = (WaveformView)panel.FindName("WaveDisplay");
+            var zoomInButton = (Button)panel.FindName("ZoomInButton");
+            var run = new Run("фрагмент") { ToolTip = "Было: 1" };
+
+            bool mouseDown = false;
+            ModifierKeys activeModifiers = ModifierKeys.None;
+            ShiftToolTip.ModifiersProvider = () => activeModifiers;
+            ShiftToolTip.MouseButtonDownProvider = () => mouseDown;
+
+            IInputElement[] targets = [waveSurface, zoomInButton, run];
+            ModifierKeys[] blockedModifiers =
+            [
+                ModifierKeys.None,
+                ModifierKeys.Alt,
+                ModifierKeys.Control,
+                ModifierKeys.Shift | ModifierKeys.Alt,
+                ModifierKeys.Shift | ModifierKeys.Control
+            ];
+
+            foreach (var modifiers in blockedModifiers)
+            {
+                activeModifiers = modifiers;
+                foreach (var target in targets)
+                {
+                    Check.True(RaiseToolTipOpening(target),
+                        $"Tooltip opening on {target.GetType().Name} is suppressed when modifiers are {modifiers}.");
+                }
+            }
+
+            activeModifiers = ModifierKeys.Shift;
+            mouseDown = true;
+            foreach (var target in targets)
+            {
+                Check.True(RaiseToolTipOpening(target),
+                    $"Tooltip opening on {target.GetType().Name} is suppressed while a mouse button is pressed.");
+            }
+
+            mouseDown = false;
+            foreach (var target in targets)
+            {
+                Check.True(!RaiseToolTipOpening(target),
+                    $"Tooltip opening on {target.GetType().Name} is allowed when Shift is held alone.");
+            }
+
+            var owner = ShiftToolTip.FindToolTipOwner(waveDisplay, window);
+            Check.True(owner is { } found && ReferenceEquals(found.Owner, waveSurface),
+                "FindToolTipOwner walks up from WaveDisplay to WaveSurface when enabled.");
+
+            var disabledBox = new Border { ToolTip = "Недоступно", IsEnabled = false };
+            Check.True(ShiftToolTip.FindToolTipOwner(disabledBox, disabledBox) is null,
+                "Disabled controls without ShowOnDisabled do not resolve a tooltip.");
+
+            var runOwner = ShiftToolTip.FindToolTipOwner(run, new Paragraph(run));
+            Check.True(runOwner is { } foundRun && ReferenceEquals(foundRun.Owner, run) &&
+                       Equals(foundRun.Content, "Было: 1"),
+                "FindToolTipOwner safely resolves ContentElement Run tooltips without VisualTreeHelper exceptions.");
+
+            var emptyTipBox = new Border { ToolTip = "   " };
+            Check.True(ShiftToolTip.FindToolTipOwner(emptyTipBox, emptyTipBox) is null,
+                "Blank tooltip strings are ignored.");
+
+            Check.True(ShiftToolTip.TryShowForElement(waveDisplay, window) && ShiftToolTip.HasOpenManualTip,
+                "Holding Shift on a hovered control opens a manual tooltip immediately on demand.");
+            Check.True(RaiseToolTipOpening(waveSurface),
+                "Native tooltip opening stays suppressed while a Shift manual tooltip is open.");
+
+            RaisePreviewKey(window, source, Key.A);
+            Check.True(!ShiftToolTip.HasOpenManualTip,
+                "Pressing a non-Shift key closes the active Shift tooltip.");
+
+            Check.True(ShiftToolTip.TryShowForElement(waveDisplay, window) && ShiftToolTip.HasOpenManualTip,
+                "Re-open Shift tooltip to verify wheel dismissal.");
+            window.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120)
+            {
+                RoutedEvent = UIElement.PreviewMouseWheelEvent
+            });
+            Check.True(!ShiftToolTip.HasOpenManualTip,
+                "Mouse wheel (e.g. Shift+wheel pan) closes the active Shift tooltip.");
+
+            Check.True(ShiftToolTip.TryShowForElement(waveDisplay, window) && ShiftToolTip.HasOpenManualTip,
+                "Re-open Shift tooltip to verify Shift release dismissal.");
+            activeModifiers = ModifierKeys.None;
+            window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.LeftShift)
+            {
+                RoutedEvent = Keyboard.PreviewKeyUpEvent
+            });
+            Check.True(!ShiftToolTip.HasOpenManualTip,
+                "Releasing Shift closes the active tooltip immediately.");
+        }
+        finally
+        {
+            ShiftToolTip.HideAll();
+            ShiftToolTip.ModifiersProvider = previousModifiers;
+            ShiftToolTip.MouseButtonDownProvider = previousMouse;
+        }
+    }
+
+    private static bool RaiseToolTipOpening(IInputElement target)
+    {
+        var args = (ToolTipEventArgs)Activator.CreateInstance(
+            typeof(ToolTipEventArgs),
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            null,
+            [true],
+            null)!;
+        target.RaiseEvent(args);
+        return args.Handled;
     }
 
     private static void DenseAndTouchingWaveformFlagsStayVisible(AudioPanel panel)
