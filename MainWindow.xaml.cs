@@ -79,8 +79,8 @@ public partial class MainWindow : Window
 
         var dialog = new TranscriptionWindow(audioPath) { Owner = this };
         dialog.ShowDialog();
-        if (dialog.Result is { Length: > 0 } cues)
-            ShowRecognition(cues);
+        if (dialog.Result is { Cues.Length: > 0 } recognition)
+            ShowRecognition(recognition.Cues, recognition.Words);
     }
 
     private void ToggleAudioPanel_Click(object sender, RoutedEventArgs e) =>

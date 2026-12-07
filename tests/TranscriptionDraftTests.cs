@@ -10,6 +10,7 @@ internal static class TranscriptionDraftTests
         CheckBoundaryOverlap();
         CheckTextWrapping();
         CheckChunkOwnership();
+        ExtractWordTimestampsFromWhisperTokens();
     }
 
     private static void CheckDraftRanges()
@@ -100,4 +101,41 @@ internal static class TranscriptionDraftTests
 
     private static RecognizedSegment Segment(double start, double end, string text) =>
         new(TimeSpan.FromMilliseconds(start), TimeSpan.FromMilliseconds(end), text);
+
+    private static void ExtractWordTimestampsFromWhisperTokens()
+    {
+        var extracted = TranscriptionService.ExtractWords(10_000, 10_000, 14_000, [
+            ("[_BEG_]", 0, 0),
+            (" В", 0, 7),
+            (" общем", 37, 37),
+            (",", 46, 52),
+            (" в", 52, 59),
+            ("при", 59, 74),
+            ("вожусь", 74, 125),
+            (" я", 125, 125),
+            (".", 150, 160),
+            ("[_TT_200]", 400, 400)
+        ]);
+
+        Check.True(extracted.Length == 4 &&
+                   extracted[0] == new RecognizedWord("В", 10_000, 10_070) &&
+                   extracted[1] == new RecognizedWord("общем", 10_370, 10_520) &&
+                   extracted[2] == new RecognizedWord("впривожусь", 10_520, 11_250) &&
+                   extracted[3] == new RecognizedWord("я", 11_250, 14_000),
+            "ExtractWords skips special tokens, merges BPE subwords, and converts centiseconds with chunk offset.");
+
+        var result = TranscriptionDraft.CreateWithWords([
+            new(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(1000), "Да, понял",
+                [new("Да", 100, 400), new("понял", 450, 990)]),
+            new(TimeSpan.FromMilliseconds(140), TimeSpan.FromMilliseconds(1030), "Да,  понял",
+                [new("Да", 140, 410), new("понял", 460, 1010)]),
+            new(TimeSpan.FromMilliseconds(970), TimeSpan.FromMilliseconds(1700), "Дальше",
+                [new("Дальше", 970, 1700)])
+        ], 2000);
+
+        Check.True(result.Cues.Length == 2 && result.Words.Length == 3 &&
+                   result.Words[1] == new RecognizedWord("понял", 450, 970) &&
+                   result.Words[2] == new RecognizedWord("Дальше", 970, 1700),
+            "CreateWithWords clamps word timings across deduplication and overlap trimming.");
+    }
 }

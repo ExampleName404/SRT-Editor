@@ -3,7 +3,15 @@ using System.Text;
 
 namespace SrtEditor;
 
-internal readonly record struct RecognizedSegment(TimeSpan Start, TimeSpan End, string Text);
+internal readonly record struct RecognizedWord(string Text, long Start, long End);
+
+internal sealed record TranscriptionResult(Cue[] Cues, RecognizedWord[] Words);
+
+internal readonly record struct RecognizedSegment(
+    TimeSpan Start,
+    TimeSpan End,
+    string Text,
+    IReadOnlyList<RecognizedWord>? Words = null);
 
 internal static class TranscriptionDraft
 {
@@ -11,12 +19,15 @@ internal static class TranscriptionDraft
     private const int DuplicateToleranceMilliseconds = 400;
     private const int ShortOverlapMilliseconds = 200;
 
-    private readonly record struct DraftSegment(long Start, long End, string Text);
+    private readonly record struct DraftSegment(long Start, long End, string Text, RecognizedWord[] Words);
 
-    public static Cue[] Create(IEnumerable<RecognizedSegment> segments, long durationMilliseconds)
+    public static Cue[] Create(IEnumerable<RecognizedSegment> segments, long durationMilliseconds) =>
+        CreateWithWords(segments, durationMilliseconds).Cues;
+
+    public static TranscriptionResult CreateWithWords(IEnumerable<RecognizedSegment> segments, long durationMilliseconds)
     {
         if (durationMilliseconds <= 0)
-            return [];
+            return new([], []);
 
         var ordered = segments.Select(segment => Normalize(segment, durationMilliseconds))
             .Where(segment => segment.HasValue).Select(segment => segment.GetValueOrDefault())
@@ -28,7 +39,10 @@ internal static class TranscriptionDraft
             if (latestByText.TryGetValue(segment.Text, out int index) && IsDuplicate(draft[index], segment))
             {
                 var previous = draft[index];
-                draft[index] = previous with { End = Math.Max(previous.End, segment.End) };
+                long mergedEnd = Math.Max(previous.End, segment.End);
+                var mergedWords = segment.Words.Length > previous.Words.Length ? segment.Words : previous.Words;
+                draft[index] = new DraftSegment(previous.Start, mergedEnd, previous.Text,
+                    ClampWords(mergedWords, previous.Start, mergedEnd));
                 continue;
             }
 
@@ -37,14 +51,17 @@ internal static class TranscriptionDraft
         }
 
         var cues = new Cue[draft.Count];
+        var words = new List<RecognizedWord>();
         for (int index = 0; index < draft.Count; index++)
         {
             var segment = draft[index];
             long end = index + 1 < draft.Count ? TrimShortOverlap(segment, draft[index + 1]) : segment.End;
             cues[index] = new Cue(SubtitleTime.Format(segment.Start), SubtitleTime.Format(end), Wrap(segment.Text));
+            if (segment.Words.Length > 0)
+                words.AddRange(ClampWords(segment.Words, segment.Start, end));
         }
 
-        return cues;
+        return new(cues, words.ToArray());
     }
 
     private static DraftSegment? Normalize(RecognizedSegment segment, long durationMilliseconds)
@@ -61,7 +78,39 @@ internal static class TranscriptionDraft
         // Recognition may insert line breaks. Collapsing whitespace keeps a single utterance
         // in one SRT block, even if it contains a standalone number or a timing-like phrase.
         string text = string.Join(' ', segment.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return new DraftSegment(start, end, text);
+        var words = segment.Words is { Count: > 0 } ? ClampWords(segment.Words, start, end) : [];
+        return new DraftSegment(start, end, text, words);
+    }
+
+    private static RecognizedWord[] ClampWords(IReadOnlyList<RecognizedWord> words, long segmentStart, long segmentEnd)
+    {
+        if (words.Count == 0)
+            return [];
+
+        var result = new List<RecognizedWord>(words.Count);
+        long previousStart = segmentStart;
+        foreach (var word in words)
+        {
+            if (string.IsNullOrWhiteSpace(word.Text))
+                continue;
+
+            long start = Math.Clamp(Math.Max(previousStart, word.Start), segmentStart, segmentEnd);
+            long end = Math.Clamp(Math.Max(start, word.End), start, segmentEnd);
+            result.Add(new RecognizedWord(word.Text, start, end));
+            previousStart = start;
+        }
+
+        for (int index = 0; index < result.Count; index++)
+        {
+            var current = result[index];
+            if (current.End > current.Start)
+                continue;
+
+            long nextBound = index + 1 < result.Count ? result[index + 1].Start : segmentEnd;
+            result[index] = current with { End = Math.Clamp(nextBound, current.Start, segmentEnd) };
+        }
+
+        return result.ToArray();
     }
 
     private static bool IsDuplicate(DraftSegment previous, DraftSegment next)

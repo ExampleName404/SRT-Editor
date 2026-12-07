@@ -9,6 +9,7 @@ internal sealed class VoiceoverDocument
     private Encoding encoding = SrtFormat.Default.Encoding;
     private string? fingerprint;
     private Cue[] recognition = [];
+    private RecognizedWord[] recognitionWords = [];
 
     public string Text { get; set; } = "";
     public string? FilePath { get; private set; }
@@ -21,12 +22,14 @@ internal sealed class VoiceoverDocument
         FilePath = fingerprint = null;
         encoding = SrtFormat.Default.Encoding;
         recognition = [];
+        recognitionWords = [];
     }
 
-    public void LoadRecognition(Cue[] cues)
+    public void LoadRecognition(Cue[] cues, IReadOnlyList<RecognizedWord>? words = null)
     {
         Reset();
         recognition = cues;
+        recognitionWords = words is { Count: > 0 } ? words.ToArray() : [];
         Text = string.Join(' ', cues.Select(cue => cue.Text.ReplaceLineEndings(" ")));
     }
 
@@ -49,7 +52,7 @@ internal sealed class VoiceoverDocument
     }
 
     public string MarkAutomatically(string text) =>
-        VoiceoverAutoSplit.Mark(text, VoiceoverCueBuilder.FindPauseBoundaries(recognition, text));
+        VoiceoverAutoSplit.Mark(text, VoiceoverCueBuilder.FindPauseBoundaries(recognition, text, recognitionWords));
 
-    public Cue[] CreateCues(string[] groups) => VoiceoverCueBuilder.Create(recognition, groups);
+    public Cue[] CreateCues(string[] groups) => VoiceoverCueBuilder.Create(recognition, groups, recognitionWords);
 }

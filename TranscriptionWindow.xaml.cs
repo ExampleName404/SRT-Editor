@@ -27,7 +27,7 @@ public partial class TranscriptionWindow : Window
             : $"При запуске редактор скачает модель Whisper {model.Name} ({model.DisplaySize}). Аудио обрабатывается на этом компьютере.";
     }
 
-    internal Cue[]? Result { get; private set; }
+    internal TranscriptionResult? Result { get; private set; }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
@@ -52,11 +52,11 @@ public partial class TranscriptionWindow : Window
 
         try
         {
-            var cues = await TranscriptionService.TranscribeAsync(audioPath, language, model, modelDirectory, progress, operation.Token);
+            var transcription = await TranscriptionService.TranscribeAsync(audioPath, language, model, modelDirectory, progress, operation.Token);
             if (!operation.IsCancellationRequested)
             {
-                if (cues.Length > 0)
-                    Result = cues;
+                if (transcription.Cues.Length > 0)
+                    Result = transcription;
                 else
                     ShowMessage("Речь в записи не найдена.");
             }

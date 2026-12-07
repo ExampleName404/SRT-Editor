@@ -9,6 +9,7 @@ internal static class VoiceoverCueBuilderTests
         InterpolateSafely();
         FindRecognizedPauses();
         MatchPausesAfterEditing();
+        FuzzyMatchesEditedBoundariesAndUsesRealWordTimings();
     }
 
     private static void SplitAndMergeTimedSpeech()
@@ -87,6 +88,60 @@ internal static class VoiceoverCueBuilderTests
         Cue[] repeated = [Timed(0, 1000, "Ну да"), Timed(2000, 3000, "ну да"), Timed(4000, 5000, "ну да")];
         Check.True(VoiceoverCueBuilder.FindPauseBoundaries(repeated, "Эм, ну да, ну да.").Count == 0,
             "An edited repetition does not acquire a pause from an ambiguous occurrence.");
+    }
+
+    private static void FuzzyMatchesEditedBoundariesAndUsesRealWordTimings()
+    {
+        Cue[] recognition =
+        [
+            Timed(0, 4500, "В общем впривожусь нужно поправить то что куда бы я не навелся"),
+            Timed(5000, 7200, "программы сохраняют этот текст")
+        ];
+        RecognizedWord[] words =
+        [
+            new("В", 100, 220),
+            new("общем", 230, 520),
+            new("впривожусь", 540, 1300),
+            new("нужно", 1400, 1750),
+            new("поправить", 1800, 2200),
+            new("то", 2210, 2320),
+            new("что", 2850, 3000), // 530ms real spoken pause inside segment 1
+            new("куда", 3020, 3300),
+            new("бы", 3310, 3420),
+            new("я", 3430, 3510),
+            new("не", 3520, 3650),
+            new("навелся", 3660, 4300),
+            new("программы", 5100, 5600),
+            new("сохраняют", 5650, 6200),
+            new("этот", 6250, 6500),
+            new("текст", 6550, 7100)
+        ];
+
+        string[] groups =
+        [
+            "В общем!",
+            "в приложухе нужно поправил",
+            "То, что куда бы я не навёлся,",
+            "Вставленная реплика.",
+            "программа сохранит этот текста"
+        ];
+        var aligned = VoiceoverCueBuilder.Create(recognition, groups, words);
+
+        Check.True(IsRange(aligned[0], 100, 520),
+            "First group uses exact real Whisper word start/end instead of uniform division.");
+        Check.True(IsRange(aligned[1], 540, 2200),
+            "Split compound word 'в приложухе' and edited ending 'поправил' lock onto exact Whisper tokens.");
+        Check.True(IsRange(aligned[2], 2210, 4300),
+            "Ё/Е differences at boundaries ('навёлся') align without losing start/end timings.");
+        Check.True(IsUntimed(aligned[3]),
+            "Newly invented commentary not present in speech stays untimed.");
+        Check.True(IsRange(aligned[4], 5100, 7100),
+            "Lookahead recovers real timings after inserted text even when outer word endings changed.");
+
+        var pauses = VoiceoverCueBuilder.FindPauseBoundaries(recognition,
+            "В общем, впривожусь, нужно поправить то, что куда бы я не навелся.", words);
+        Check.True(pauses.SetEquals([6]),
+            "Auto-mark detects a real >=450ms word pause inside a single continuous Whisper segment.");
     }
 
     private static Cue Timed(long start, long end, string text) => new(SubtitleTime.Format(start), SubtitleTime.Format(end), text);

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
 
@@ -28,11 +29,11 @@ internal static class TranscriptionService
         }
     }
 
-    public static Task<Cue[]> TranscribeAsync(string audioPath, string language, WhisperModelInfo choice,
+    public static Task<TranscriptionResult> TranscribeAsync(string audioPath, string language, WhisperModelInfo choice,
         string modelDirectory, IProgress<TranscriptionProgress>? progress, CancellationToken cancellationToken) =>
         Task.Run(() => RecognizeAsync(audioPath, language, choice, modelDirectory, progress, cancellationToken), cancellationToken);
 
-    private static async Task<Cue[]> RecognizeAsync(string audioPath, string language, WhisperModelInfo choice,
+    private static async Task<TranscriptionResult> RecognizeAsync(string audioPath, string language, WhisperModelInfo choice,
         string modelDirectory, IProgress<TranscriptionProgress>? progress, CancellationToken cancellationToken)
     {
         progress?.Report(new("Открытие аудио…"));
@@ -49,6 +50,7 @@ internal static class TranscriptionService
         var segments = new List<RecognizedSegment>();
         await using var processor = factory.CreateBuilder()
             .WithLanguage(language)
+            .WithTokenTimestamps()
             .WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 1, 8))
             .WithProgressHandler(percent =>
             {
@@ -76,15 +78,103 @@ internal static class TranscriptionService
                 if (BelongsToChunk(chunk, segment.Start, segment.End))
                 {
                     var offset = TimeSpan.FromTicks(chunk.StartSample * (TimeSpan.TicksPerSecond / SampleRate));
-                    segments.Add(new(offset + segment.Start, offset + segment.End, segment.Text));
+                    var start = offset + segment.Start;
+                    var end = offset + segment.End;
+                    long offsetMs = offset.Ticks / TimeSpan.TicksPerMillisecond;
+                    long segStartMs = Math.Max(0, start.Ticks / TimeSpan.TicksPerMillisecond);
+                    long segEndMs = Math.Max(segStartMs, end.Ticks / TimeSpan.TicksPerMillisecond);
+                    RecognizedWord[] words = segment.Tokens is { Length: > 0 }
+                        ? ExtractWords(offsetMs, segStartMs, segEndMs,
+                            segment.Tokens.Select(token => (token.Text, token.Start, token.End)).ToArray())
+                        : [];
+                    segments.Add(new(start, end, segment.Text, words));
                 }
             }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var draft = TranscriptionDraft.Create(segments, (long)Math.Ceiling(decodedSamples * 1000.0 / SampleRate));
+        var draft = TranscriptionDraft.CreateWithWords(segments, (long)Math.Ceiling(decodedSamples * 1000.0 / SampleRate));
         progress?.Report(new(running, 100));
         return draft;
+    }
+
+    internal static RecognizedWord[] ExtractWords(long offsetMs, long segmentStartMs, long segmentEndMs,
+        IReadOnlyList<(string? Text, long StartCentiseconds, long EndCentiseconds)> tokens)
+    {
+        if (tokens.Count == 0 || segmentEndMs <= segmentStartMs)
+            return [];
+
+        var buffer = new StringBuilder();
+        var charTimings = new List<(long StartMs, long EndMs)>();
+        foreach (var (text, startCs, endCs) in tokens)
+        {
+            if (string.IsNullOrEmpty(text) ||
+                (text.StartsWith('[') && text.EndsWith(']')) ||
+                (text.StartsWith("<|", StringComparison.Ordinal) && text.EndsWith("|>", StringComparison.Ordinal)))
+                continue;
+
+            long tokenStart = Math.Clamp(offsetMs + startCs * 10L, segmentStartMs, segmentEndMs);
+            long tokenEnd = Math.Clamp(offsetMs + Math.Max(startCs, endCs) * 10L, tokenStart, segmentEndMs);
+            buffer.Append(text);
+            for (int index = 0; index < text.Length; index++)
+                charTimings.Add((tokenStart, tokenEnd));
+        }
+
+        if (buffer.Length == 0)
+            return [];
+
+        string combined = buffer.ToString();
+        var matches = VoiceoverText.WordPattern.Matches(combined);
+        if (matches.Count == 0)
+            return [];
+
+        var words = new List<RecognizedWord>(matches.Count);
+        long previousStart = segmentStartMs;
+        foreach (System.Text.RegularExpressions.Match match in matches)
+        {
+            long wordStart = Math.Clamp(charTimings[match.Index].StartMs, segmentStartMs, segmentEndMs);
+            wordStart = Math.Max(previousStart, wordStart);
+            long wordEnd = Math.Clamp(charTimings[match.Index + match.Length - 1].EndMs, wordStart, segmentEndMs);
+            words.Add(new RecognizedWord(match.Value, wordStart, wordEnd));
+            previousStart = wordStart;
+        }
+
+        int groupStart = 0;
+        while (groupStart < words.Count)
+        {
+            int groupEnd = groupStart;
+            while (groupEnd + 1 < words.Count &&
+                   words[groupEnd + 1].Start == words[groupStart].Start &&
+                   words[groupEnd + 1].End == words[groupStart].End)
+                groupEnd++;
+
+            int count = groupEnd - groupStart + 1;
+            long spanStart = words[groupStart].Start;
+            long spanEnd = words[groupStart].End;
+            if (count > 1 && spanEnd > spanStart)
+            {
+                long duration = spanEnd - spanStart;
+                for (int offset = 0; offset < count; offset++)
+                {
+                    long partStart = spanStart + duration * offset / count;
+                    long partEnd = spanStart + duration * (offset + 1) / count;
+                    words[groupStart + offset] = words[groupStart + offset] with { Start = partStart, End = partEnd };
+                }
+            }
+
+            groupStart = groupEnd + 1;
+        }
+
+        for (int index = 0; index < words.Count; index++)
+        {
+            if (words[index].End > words[index].Start)
+                continue;
+
+            long nextStart = index + 1 < words.Count ? words[index + 1].Start : segmentEndMs;
+            words[index] = words[index] with { End = Math.Clamp(nextStart, words[index].Start, segmentEndMs) };
+        }
+
+        return words.ToArray();
     }
 
     // Samples shared by adjacent chunks give the model context around the cut.

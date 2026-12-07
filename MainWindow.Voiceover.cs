@@ -42,9 +42,9 @@ public partial class MainWindow
         UpdateDocumentChrome();
     }
 
-    internal void ShowRecognition(Cue[] cues)
+    internal void ShowRecognition(Cue[] cues, IReadOnlyList<RecognizedWord>? words = null)
     {
-        voiceover.LoadRecognition(cues);
+        voiceover.LoadRecognition(cues, words);
         VoiceoverPanel.Text = voiceover.Text;
         VoiceoverStatus.Text = "Распознавание завершено. Отредактируйте текст и разделите его на блоки.";
         EditorTabs.SelectedItem = VoiceoverTab;
