@@ -479,6 +479,39 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
         Status = $"Начало блока {index + 1} взято из конца блока {index}.";
     }
 
+    public bool MarkSelectedStart(long milliseconds)
+    {
+        FlushPendingEdits();
+        EndEdit();
+        if (Selected is null)
+            return false;
+
+        int index = Rows.IndexOf(Selected);
+        if (index < 0)
+            return false;
+
+        string start = SubtitleTime.Format(Math.Max(0L, milliseconds));
+        var current = Rows[index];
+        if (current.Start != start)
+        {
+            Remember();
+            current.Replace(current.Data with { Start = start });
+            Changed();
+        }
+
+        if (index + 1 < Rows.Count)
+        {
+            Selected = Rows[index + 1];
+            Status = $"Начало блока {index + 1} задано ({start}). Выбран блок {index + 2}.";
+        }
+        else
+        {
+            Status = $"Начало блока {index + 1} задано ({start}). Это последний блок.";
+        }
+
+        return true;
+    }
+
     public void FillEnds()
     {
         FlushPendingEdits();

@@ -42,6 +42,7 @@ internal static class EditorTests
 
         ApplyingVoiceoverCuesIsUndoable();
         CommandsFlushPendingEditsAndReuseNormalizedIds();
+        MarkSelectedStartAdvancesAndSupportsUndo();
         UndoHistoryIsBounded();
     }
 
@@ -61,6 +62,35 @@ internal static class EditorTests
 
         Check.True(undone == EditorViewModel.MaxUndoSteps && editor.Rows.Count == 10,
             "Undo history drops only the oldest snapshots beyond MaxUndoSteps.");
+    }
+
+    private static void MarkSelectedStartAdvancesAndSupportsUndo()
+    {
+        var editor = new EditorViewModel(new VersionStore(Path.Combine(AppContext.BaseDirectory, "unused")));
+        editor.EditRefreshRequested += () => { };
+        Check.True(!editor.MarkSelectedStart(1000), "MarkSelectedStart returns false without a selection.");
+
+        var first = editor.Add();
+        var second = editor.Add();
+        editor.Selected = first;
+        first.Text = "Первая реплика";
+
+        Check.True(editor.MarkSelectedStart(2500), "MarkSelectedStart updates the selected row.");
+        Check.True(first.Start == "00:00:02,500" && first.End.Length == 0 && !first.HasWarning &&
+                   editor.Selected == second && editor.Status.Contains("блок 2", StringComparison.Ordinal),
+            "MarkSelectedStart flushes pending edits, formats Start, keeps End empty, and selects the next row.");
+
+        Check.True(editor.MarkSelectedStart(6125), "MarkSelectedStart also updates the last row.");
+        Check.True(second.Start == "00:00:06,125" && editor.Selected == second &&
+                   editor.Status.Contains("последний блок", StringComparison.Ordinal),
+            "Marking the last row keeps selection on it.");
+
+        editor.Undo();
+        Check.True(second.Start.Length == 0 && editor.Selected == second,
+            "First undo restores the second row Start and selection.");
+        editor.Undo();
+        Check.True(first.Start.Length == 0 && editor.Selected == first,
+            "Second undo restores the first row Start and selection.");
     }
 
     private static void CommandsFlushPendingEditsAndReuseNormalizedIds()

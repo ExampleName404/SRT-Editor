@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 
 namespace SrtEditor.Tests;
@@ -74,7 +75,7 @@ internal static class VoiceoverTextTests
             panel.UpdateLayout();
 
             var source = (TextBox)panel.FindName("SourceText");
-            var boundary = (CheckBox)panel.FindName("BoundaryCheck");
+            var boundary = (Button)panel.FindName("BoundaryButton");
             var build = (Button)panel.FindName("BuildByBoundary");
             var sentences = (Button)panel.FindName("SentenceLines");
             var autoMark = (Button)panel.FindName("AutoMark");
@@ -84,14 +85,29 @@ internal static class VoiceoverTextTests
             panel.DraftChanged += () => changes++;
             panel.BuildRequested += blocks => result = blocks;
 
+            Check.True((string)boundary.Content == "Поставить границу",
+                "Boundary button initially offers inserting a boundary.");
             source.CaretIndex = source.Text.IndexOf('В');
-            boundary.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            boundary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             build.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check.True(boundary.IsChecked == true && changes == 1 && result.SequenceEqual(["Первая.", "Вторая."]),
-                "Clicking the checkbox inserts a discoverable boundary and generation uses both parts.");
+            Check.True((string)boundary.Content == "Убрать границу" && changes == 1 &&
+                       result.SequenceEqual(["Первая.", "Вторая."]),
+                "Clicking the boundary button inserts a discoverable boundary, flips its label, and generation uses both parts.");
             Check.True(panel.CanUndo, "Boundary insertion is undoable.");
             panel.Undo();
-            Check.True(panel.Text == "Первая. Вторая.", "One undo restores the entire edit.");
+            Check.True(panel.Text == "Первая. Вторая." && (string)boundary.Content == "Поставить границу",
+                "One undo restores the entire edit and button caption.");
+
+            source.CaretIndex = source.Text.IndexOf('В');
+            Check.True(panel.HandleShortcutKey(Key.M, ModifierKeys.Control, isRepeat: false) &&
+                       panel.Text == "Первая. \r\n---\r\nВторая." && (string)boundary.Content == "Убрать границу",
+                "Ctrl+M splits the text onto a new line with a boundary marker.");
+            Check.True(panel.HandleShortcutKey(Key.M, ModifierKeys.Control, isRepeat: false) &&
+                       panel.Text == "Первая. \r\nВторая." && (string)boundary.Content == "Поставить границу",
+                "Pressing Ctrl+M again removes the boundary marker cleanly.");
+            panel.Undo();
+            panel.Undo();
+            Check.True(panel.Text == "Первая. Вторая.", "Toggling boundaries with Ctrl+M unwinds cleanly with Undo.");
 
             sentences.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check.True(panel.Text == "Первая.\r\nВторая." && panel.CanUndo, "Sentences can become separate lines.");
@@ -109,7 +125,8 @@ internal static class VoiceoverTextTests
                        !panel.CanUndo, "Auto-mark feedback confirms one block when no new boundary is needed.");
 
             panel.Text = "Первая. Вторая.";
-            boundary.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            source.CaretIndex = source.Text.IndexOf('В');
+            boundary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             panel.Text = panel.Text;
             Check.True(!panel.CanUndo, "Loading a draft with the same text still clears the previous undo history.");
         }

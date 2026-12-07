@@ -190,6 +190,13 @@ internal sealed class AudioPlayback : ObservableModel
         UpdatePosition(target);
     }
 
+    internal long CapturePositionMilliseconds()
+    {
+        if (state == PlaybackState.Playing && !scrubOrigin.HasValue)
+            ReadPosition();
+        return Math.Max(0L, (long)position);
+    }
+
     public void Close()
     {
         ReleaseAudio();

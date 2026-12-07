@@ -47,6 +47,7 @@ public partial class MainWindow : Window
         VoiceoverPanel.BuildRequested += BuildVoiceoverCues;
         VoiceoverPanel.AutoMarkText = voiceover.MarkAutomatically;
         editor.New();
+        SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
         UpdateDocumentChrome();
     }
 
@@ -62,7 +63,10 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(editor.FilePath) ?? ""
         };
         if (dialog.ShowDialog(this) == true)
+        {
+            SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
             SoundPanel.Open(dialog.FileName, editor.Rows.Select(row => row.Data));
+        }
     }
 
     private void TranscribeAudio(string audioPath)
@@ -143,6 +147,8 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(EditorViewModel.PreviewRows))
             InlinePreview.Update(DiffPreview, editor.PreviewRows);
+        else if (e.PropertyName == nameof(EditorViewModel.Selected))
+            SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
     }
 
     private void DiffPreview_ContextMenuOpening(object sender, ContextMenuEventArgs e)
@@ -277,36 +283,96 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        var modifiers = Keyboard.Modifiers;
+        if (HandleShortcutKey(e.Key, Keyboard.Modifiers, e.IsRepeat, e.OriginalSource))
+            e.Handled = true;
+    }
+
+    internal bool HandleShortcutKey(Key key, ModifierKeys modifiers, bool isRepeat, object? originalSource)
+    {
         if (modifiers == ModifierKeys.Control)
         {
-            switch (e.Key)
+            switch (key)
             {
                 case Key.N: NewActiveDocument(); break;
                 case Key.O: OpenActiveDocument(); break;
                 case Key.S: SaveActiveDocument(); break;
-                case Key.Z when e.OriginalSource is not TextBoxBase { IsReadOnly: false, IsUndoEnabled: true }:
+                case Key.Z when originalSource is not TextBoxBase { IsReadOnly: false, IsUndoEnabled: true }:
                     UndoActiveDocument(); break;
+                case Key.M:
+                    if (!isRepeat)
+                    {
+                        if (IsVoiceoverActive)
+                            VoiceoverPanel.ToggleBoundaryAtCaret();
+                        else
+                            MarkSelectedCueStart();
+                    }
+                    break;
                 case Key.Enter when !IsVoiceoverActive: AddCue(); break;
-                default: return;
+                default: return false;
             }
         }
-        else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
+        else if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.S)
         {
             SaveActiveDocument(saveAs: true);
         }
-        else if (modifiers == ModifierKeys.None && e.Key == Key.Space && SoundPanel.CanTogglePlayback &&
-                 e.OriginalSource is not (ButtonBase or TextBoxBase { IsReadOnly: false }))
+        else if (modifiers == ModifierKeys.None && key == Key.Space && SoundPanel.CanTogglePlayback &&
+                 originalSource is not (ButtonBase or TextBoxBase { IsReadOnly: false }))
         {
-            if (!e.IsRepeat)
+            if (!isRepeat)
                 SoundPanel.TogglePlaybackFromKeyboard();
+        }
+        else if (modifiers == ModifierKeys.None && key == Key.M && !IsVoiceoverActive &&
+                 originalSource is not (TextBoxBase { IsReadOnly: false } or MenuBase or MenuItem))
+        {
+            if (editor.Selected is null && editor.Rows.Count == 0)
+                return false;
+            if (!isRepeat)
+                MarkSelectedCueStart();
         }
         else
         {
+            return false;
+        }
+
+        return true;
+    }
+
+    private void MarkSelectedCueStart()
+    {
+        if (!SoundPanel.CanTogglePlayback)
+        {
+            editor.Status = "Откройте аудиофайл, чтобы задавать начало блока клавишей M.";
             return;
         }
 
-        e.Handled = true;
+        if (editor.Selected is null)
+        {
+            if (editor.Rows.Count > 0)
+                editor.Status = "Выберите блок, чтобы задать его начало клавишей M.";
+            return;
+        }
+
+        RefreshPendingEdits();
+        bool focusInCueList = CueList.IsKeyboardFocusWithin;
+        if (!editor.MarkSelectedStart(SoundPanel.CapturePositionMilliseconds()))
+            return;
+
+        ScrollToSelected();
+        if (!focusInCueList || editor.Selected is not { } targetRow)
+            return;
+
+        if (CueList.ItemContainerGenerator.ContainerFromItem(targetRow) is ListBoxItem readyItem)
+        {
+            readyItem.Focus();
+            return;
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (editor.Selected == targetRow && CueList.IsKeyboardFocusWithin &&
+                CueList.ItemContainerGenerator.ContainerFromItem(targetRow) is ListBoxItem loadedItem)
+                loadedItem.Focus();
+        }));
     }
 
     private void StartInput_PreviewKeyDown(object sender, KeyEventArgs e)

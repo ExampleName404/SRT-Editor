@@ -13,6 +13,7 @@ public partial class AudioPanel : UserControl
     private (double PointerX, WaveformViewport Viewport)? waveformPan;
     private double previousProgress;
     private bool updatingPositionSlider;
+    private Guid? selectedCueId;
 
     internal event Action? OpenAudioRequested;
     internal event Action<string>? TranscriptionRequested;
@@ -23,25 +24,61 @@ public partial class AudioPanel : UserControl
         PositionInput.TextChanged += (_, _) => ClearPositionError();
         playback.PropertyChanged += Playback_PropertyChanged;
         DataContext = playback;
+        WaveDisplay.SetDuration(0);
         UpdateZoomControls();
     }
 
     internal bool CanTogglePlayback => playback.IsReady;
+    internal long CapturePositionMilliseconds() => playback.CapturePositionMilliseconds();
+
+    internal void SetSelectedCue(Guid? cueId)
+    {
+        selectedCueId = cueId;
+        WaveDisplay.SetSelectedMarker(cueId);
+    }
+
     internal void Open(string path, IEnumerable<Cue> cues)
     {
         EndPositionEdit();
         EndWaveformPan();
         SetViewport(WaveformViewport.Full);
+        WaveDisplay.SetMarkers(BuildMarkers(cues));
+        WaveDisplay.SetSelectedMarker(selectedCueId);
+        WaveDisplay.SetDuration(0);
         playback.Open(path, cues);
     }
 
-    internal void UpdateCues(IEnumerable<Cue> cues) => playback.ReplaceCues(cues);
+    internal void UpdateCues(IEnumerable<Cue> cues)
+    {
+        var materialized = cues as IReadOnlyCollection<Cue> ?? cues.ToArray();
+        WaveDisplay.SetMarkers(BuildMarkers(materialized));
+        playback.ReplaceCues(materialized);
+    }
+
     internal void Close()
     {
         EndPositionEdit();
         EndWaveformPan();
         SetViewport(WaveformViewport.Full);
+        WaveDisplay.SetDuration(0);
         playback.Close();
+    }
+
+    private static WaveformCueMarker[] BuildMarkers(IEnumerable<Cue> cues)
+    {
+        var result = new List<WaveformCueMarker>();
+        int number = 0;
+        foreach (var cue in cues)
+        {
+            number++;
+            if (!SubtitleTime.TryParse(cue.Start, out long startMs))
+                continue;
+
+            double? endMs = SubtitleTime.TryParse(cue.End, out long end) && end > startMs ? end : null;
+            result.Add(new WaveformCueMarker(cue.Id, number, startMs, endMs));
+        }
+
+        return result.ToArray();
     }
 
     internal void TogglePlaybackFromKeyboard() => TogglePlay(rewindOnPause: true);
@@ -86,9 +123,11 @@ public partial class AudioPanel : UserControl
                 break;
             case nameof(AudioPlayback.TimelineLength):
                 UpdatePositionSlider(updateRange: true);
+                WaveDisplay.SetDuration(playback.CanSeek ? playback.TimelineLength : 0);
                 break;
             case nameof(AudioPlayback.CanSeek):
             case nameof(AudioPlayback.Waveform):
+                WaveDisplay.SetDuration(playback.CanSeek ? playback.TimelineLength : 0);
                 UpdateZoomControls();
                 break;
         }

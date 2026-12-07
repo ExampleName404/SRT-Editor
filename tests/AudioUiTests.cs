@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace SrtEditor.Tests;
 
@@ -31,6 +32,8 @@ internal static class AudioUiTests
             SecondaryWindowsLoad();
             ThemeIsSelfContainedWithoutFluent(window);
             DisabledButtonsDimEntireControl(window);
+            NonInteractiveTabContentUsesDefaultCursor(window);
+            MarkStartShortcutAndWaveformMarkers(window, panel, playback, source);
         }
         finally
         {
@@ -106,6 +109,8 @@ internal static class AudioUiTests
             var toggle = combo.Template.FindName("ToggleButton", combo) as System.Windows.Controls.Primitives.ToggleButton;
             Check.True(toggle is not null && toggle.Template.FindName("DropBadge", toggle) is Border,
                 "Custom ComboBox template includes a distinct clickable dropdown badge.");
+            Check.True(combo.Cursor is null && toggle!.Cursor == Cursors.Hand,
+                "ComboBox keeps Hand cursor on ToggleButton without propagating it to popup chrome.");
             combo.IsDropDownOpen = true;
             combo.IsDropDownOpen = false;
         }
@@ -151,6 +156,138 @@ internal static class AudioUiTests
             var pressed = button.Template.FindName("PressedOverlay", button) as FrameworkElement;
             Check.True(root is not null && hover is not null && pressed is not null && root.Opacity < 0.5,
                 $"{styleKey} keeps Root/HoverOverlay/PressedOverlay and dims the entire disabled button.");
+        }
+    }
+
+    private static void NonInteractiveTabContentUsesDefaultCursor(MainWindow window)
+    {
+        var editorTabs = (TabControl)window.FindName("EditorTabs");
+        var subtitlesTab = (TabItem)window.FindName("SubtitlesTab");
+        var voiceoverTab = (TabItem)window.FindName("VoiceoverTab");
+        var cueList = (ListBox)window.FindName("CueList");
+        var voiceoverPanel = (VoiceoverTextPanel)window.FindName("VoiceoverPanel");
+        var content = (FrameworkElement)window.Content;
+
+        Check.True(subtitlesTab.Cursor is null && voiceoverTab.Cursor is null,
+            "TabItem styles must not set Cursor=Hand directly because WPF QueryCursor routes through logical parents.");
+        Check.True(QueryCursor(cueList) is null,
+            "Non-interactive areas inside SubtitlesTab keep the default arrow cursor.");
+
+        var subtitlesHeader = subtitlesTab.Template.FindName("HeaderRoot", subtitlesTab) as FrameworkElement
+            ?? throw new InvalidOperationException("SubtitlesTab HeaderRoot was not found.");
+        var voiceoverHeader = voiceoverTab.Template.FindName("HeaderRoot", voiceoverTab) as FrameworkElement
+            ?? throw new InvalidOperationException("VoiceoverTab HeaderRoot was not found.");
+
+        Check.True(subtitlesHeader.Cursor is null && voiceoverHeader.Cursor == Cursors.Hand,
+            "Inactive tab header pill shows Hand cursor while active tab header pill shows default arrow.");
+
+        editorTabs.SelectedItem = voiceoverTab;
+        content.UpdateLayout();
+        try
+        {
+            Check.True(QueryCursor(voiceoverPanel) is null,
+                "Non-interactive areas inside VoiceoverTab keep the default arrow cursor.");
+            Check.True(voiceoverHeader.Cursor is null && subtitlesHeader.Cursor == Cursors.Hand,
+                "Switching tabs moves Hand cursor only to the inactive tab header pill.");
+        }
+        finally
+        {
+            editorTabs.SelectedItem = subtitlesTab;
+            content.UpdateLayout();
+        }
+    }
+
+    private static Cursor? QueryCursor(UIElement element)
+    {
+        var args = new QueryCursorEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.QueryCursorEvent };
+        element.RaiseEvent(args);
+        return args.Cursor;
+    }
+
+    private static void MarkStartShortcutAndWaveformMarkers(MainWindow window, AudioPanel panel,
+        AudioPlayback playback, HwndSource source)
+    {
+        var editor = (EditorViewModel)window.DataContext;
+        var wave = (WaveformView)panel.FindName("WaveDisplay");
+        var cueList = (ListBox)window.FindName("CueList");
+        var disclosure = (Button)window.FindName("AudioDisclosure");
+        var positionInput = (TextBox)panel.FindName("PositionInput");
+        var tabs = (TabControl)window.FindName("EditorTabs");
+        var subtitlesTab = (TabItem)window.FindName("SubtitlesTab");
+        var voiceoverTab = (TabItem)window.FindName("VoiceoverTab");
+        var voiceoverPanel = (VoiceoverTextPanel)window.FindName("VoiceoverPanel");
+        var voiceoverSource = (TextBox)voiceoverPanel.FindName("SourceText");
+        var content = (FrameworkElement)window.Content;
+
+        try
+        {
+            var first = editor.Add();
+            first.Text = "Первая";
+            var second = editor.Add();
+            second.Text = "Вторая";
+            editor.FlushPendingEdits();
+            editor.Selected = first;
+
+            playback.Seek(2500);
+            Check.True(wave.Markers.Count == 0 && wave.DurationMs == 20_000d,
+                "Waveform receives timeline duration and skips cues without Start timestamps.");
+
+            Check.True(RaisePreviewKey(cueList, source, Key.M), "M shortcut is handled when focus is in the cue list.");
+            Check.True(first.Start == "00:00:02,500" && first.End.Length == 0 && editor.Selected == second,
+                "Pressing M stamps playback time on the selected block Start and moves selection to the next block.");
+            Check.True(wave.Markers.Count == 1 && wave.Markers[0].Number == 1 && wave.Markers[0].StartMs == 2500 &&
+                       wave.Markers[0].EndMs is null && wave.SelectedMarkerId == second.Data.Id,
+                "Waveform tracks stamped block start markers and highlights the selected block.");
+
+            playback.Seek(6125);
+            Check.True(RaisePreviewKey(disclosure, source, Key.M), "M shortcut works when focus is on a button.");
+            Check.True(second.Start == "00:00:06,125" && editor.Selected == second && wave.Markers.Count == 2 &&
+                       wave.Markers[1].Number == 2 && wave.Markers[1].StartMs == 6125,
+                "Pressing M on the last block marks its Start without moving past the end.");
+
+            Check.True(!RaisePreviewKey(positionInput, source, Key.M) && second.Start == "00:00:06,125",
+                "Plain M inside an editable textbox is left for text entry.");
+
+            playback.Seek(7000);
+            Check.True(window.HandleShortcutKey(Key.M, ModifierKeys.Control, isRepeat: false, positionInput) &&
+                       second.Start == "00:00:07,000",
+                "Ctrl+M marks Start even while typing inside an editable field.");
+            editor.Undo();
+            Check.True(second.Start == "00:00:06,125", "Ctrl+Z reverts the stamped Start cleanly.");
+
+            editor.FillEnds();
+            Check.True(wave.Markers.Count == 2 && wave.Markers[0].EndMs == 6125,
+                "FillEnds populates the marker End time on the waveform.");
+
+            content.Measure(new Size(1240, 790));
+            content.Arrange(new Rect(0, 0, 1240, 790));
+            content.UpdateLayout();
+            var waveBitmap = new RenderTargetBitmap(720, 110, 96, 96, PixelFormats.Pbgra32);
+            waveBitmap.Render(wave);
+
+            wave.SetViewport(new WaveformViewport(0.05, 0.4));
+            content.UpdateLayout();
+            waveBitmap.Render(wave);
+            wave.SetViewport(WaveformViewport.Full);
+
+            tabs.SelectedItem = voiceoverTab;
+            content.UpdateLayout();
+            voiceoverPanel.Text = "Первая. Вторая.";
+            voiceoverSource.CaretIndex = voiceoverSource.Text.IndexOf('В');
+            string savedFirstStart = first.Start;
+            Check.True(!window.HandleShortcutKey(Key.M, ModifierKeys.None, isRepeat: false, cueList) &&
+                       first.Start == savedFirstStart,
+                "Plain M does not trigger subtitle marking when the Voiceover tab is selected.");
+            Check.True(window.HandleShortcutKey(Key.M, ModifierKeys.Control, isRepeat: false, voiceoverSource) &&
+                       voiceoverPanel.Text == "Первая. \r\n---\r\nВторая.",
+                "Ctrl+M inserts a boundary line break at the caret on the Voiceover tab.");
+        }
+        finally
+        {
+            voiceoverPanel.Text = "";
+            tabs.SelectedItem = subtitlesTab;
+            editor.New();
+            content.UpdateLayout();
         }
     }
 

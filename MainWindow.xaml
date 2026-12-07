@@ -214,6 +214,7 @@
                                         Style="{StaticResource DestructiveButton}" Margin="0,0,8,4" />
                                 <Button Content="Заполнить концы по следующим началам" Click="FillEnds_Click"
                                         IsEnabled="{Binding HasMultipleCues}" Style="{StaticResource PrimaryButton}"
+                                        ToolTip="Заполнить концы по началам следующих блоков. Совет: выделите блок и нажимайте M (или Ctrl+M) во время аудио, чтобы быстро расставить начала."
                                         Margin="0,0,0,4" />
                             </WrapPanel>
                             <ListBox x:Name="CueList" Grid.Row="2" ItemsSource="{Binding Rows}"

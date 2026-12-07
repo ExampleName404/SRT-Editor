@@ -93,10 +93,34 @@ public partial class VoiceoverTextPanel : UserControl
         BuildRequested?.Invoke(blocks);
     }
 
-    private void Boundary_Click(object sender, RoutedEventArgs e)
+    private void Boundary_Click(object sender, RoutedEventArgs e) => ToggleBoundaryAtCaret();
+
+    internal bool ToggleBoundaryAtCaret()
     {
+        if (string.IsNullOrWhiteSpace(Text))
+            return false;
+
         var edit = VoiceoverText.ToggleBoundary(Text, SourceText.CaretIndex);
         EditText(edit.Start, edit.Length, edit.Replacement, edit.Caret);
+        return true;
+    }
+
+    internal bool HandleShortcutKey(Key key, ModifierKeys modifiers, bool isRepeat)
+    {
+        if (modifiers == ModifierKeys.Control && key == Key.M)
+        {
+            if (!isRepeat)
+                ToggleBoundaryAtCaret();
+            return true;
+        }
+
+        return false;
+    }
+
+    private void Panel_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!e.Handled && HandleShortcutKey(e.Key, Keyboard.Modifiers, e.IsRepeat))
+            e.Handled = true;
     }
 
     private void EditText(int start, int length, string replacement, int caret)
@@ -130,17 +154,20 @@ public partial class VoiceoverTextPanel : UserControl
 
     private void SourceText_SelectionChanged(object sender, RoutedEventArgs e)
     {
-        if (BoundaryCheck is not null)
+        if (BoundaryButton is not null)
             UpdateBoundaryState();
     }
 
     private void UpdateCommands()
     {
         bool hasText = !string.IsNullOrWhiteSpace(Text);
-        AutoMark.IsEnabled = SentenceLines.IsEnabled = BuildByBoundary.IsEnabled = BuildByLine.IsEnabled = BoundaryCheck.IsEnabled = hasText;
+        AutoMark.IsEnabled = SentenceLines.IsEnabled = BuildByBoundary.IsEnabled = BuildByLine.IsEnabled = BoundaryButton.IsEnabled = hasText;
         UpdateBoundaryState();
     }
 
-    private void UpdateBoundaryState() =>
-        BoundaryCheck.IsChecked = VoiceoverText.HasBoundaryAt(Text, SourceText.CaretIndex);
+    private void UpdateBoundaryState()
+    {
+        bool hasBoundary = VoiceoverText.HasBoundaryAt(Text, SourceText.CaretIndex);
+        BoundaryButton.Content = hasBoundary ? "Убрать границу" : "Поставить границу";
+    }
 }

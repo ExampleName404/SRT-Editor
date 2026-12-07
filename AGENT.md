@@ -21,7 +21,7 @@
 - `Cue.cs` — модель `Cue` и `SubtitleTime` (парсинг/форматирование секунд и `HH:MM:SS,MS`).
 - `CueTiming.cs` — валидация интервалов/пересечений и `FillEnds`.
 - `SrtFile.cs` — парсинг и сериализация SRT, кодировки (UTF-8 ± BOM, UTF-16, fallback Windows-1251), защита от внешних изменений по SHA-256 (`EnsureUnchanged`, `Commit` с `Mutex` и `File.Replace`).
-- `EditorViewModel.cs` — состояние документа, `CueRow`, отложенное обновление (`EditRefreshRequested`, 80 мс), стек отмены `Undo` (ограничен `MaxUndoSteps = 200`), команды `FillEnds`, `CopyPreviousEnd`, `ApplyVoiceoverCues`, `RestorePreviewCue`.
+- `EditorViewModel.cs` — состояние документа, `CueRow`, отложенное обновление (`EditRefreshRequested`, 80 мс), стек отмены `Undo` (ограничен `MaxUndoSteps = 200`), команды `FillEnds`, `CopyPreviousEnd`, `MarkSelectedStart`, `ApplyVoiceoverCues`, `RestorePreviewCue`.
 - `CueComparison.cs`, `InlineDiff.cs`, `InlinePreview.cs` — сопоставление блоков по `Guid` и нормализованным ключам, посимвольный diff и раскраска `RichTextBox`.
 - `VersionStore.cs` — локальные JSON-снимки в `cache\versions`, быстрое чтение заголовка `TryReadHeader`, устойчивый `Clear()`.
 - `EditorPreferences.cs` — атомарная запись настроек в `cache\settings.json`.
@@ -30,8 +30,8 @@
 - `AudioPlayback.cs` — WASAPI-воспроизведение, таймаут загрузки, синхронный вывод субтитров, отказоустойчивое `StopOutput`/`ReleaseOutput`.
 - `SubtitlePlaybackTrack.cs` — быстрый бинарный поиск активных реплик по позиции аудио.
 - `OggAudio.cs`, `OggPcmBuffer.cs` — потоковое фоновое декодирование Ogg Vorbis/Opus во временный PCM-файл с толерантностью к хвосту VBR Vorbis (`<= 1s`).
-- `AudioWaveform.cs`, `WaveformView.cs`, `WaveformViewport.cs` — расчёт пиков, zoom/pan и рендеринг звуковой волны.
-- `AudioPanel.xaml`, `AudioPanel.xaml.cs` — панель плеера, перемотка, точный ввод позиции (`PositionInput`).
+- `AudioWaveform.cs`, `WaveformView.cs`, `WaveformViewport.cs` — расчёт пиков, zoom/pan, рендеринг волны и кешированные маркеры блоков (`WaveformCueMarker`: линия начала, верхний бейдж с номером с защитой от наложения, диапазон и пунктир конца, синяя подсветка выбранного блока).
+- `AudioPanel.xaml`, `AudioPanel.xaml.cs` — панель плеера, перемотка, точный захват живой позиции WASAPI (`CapturePositionMilliseconds`), передача маркеров/выбора в `WaveformView`, точный ввод позиции (`PositionInput`).
 
 ### Whisper и текст озвучки
 - `WhisperModel.cs` — каталог моделей (`tiny`, `base`, `small`), `HttpClient` на `SocketsHttpHandler`, загрузка и проверка SHA-256.
@@ -39,7 +39,7 @@
 - `TranscriptionService.cs` — запуск `Whisper.net` (плюс поиск `whisper.dll` при single-file), `BelongsToChunk` (для `IsLastChunk` не отбрасываются сегменты с перелётом `End > Duration`).
 - `TranscriptionDraft.cs` — сборка черновика реплик, дедупликация перекрытий, перенос строк ≤ 42 графем.
 - `VoiceoverDocument.cs`, `VoiceoverText.cs`, `VoiceoverAutoSplit.cs`, `VoiceoverCueBuilder.cs` — редактирование текста, отметки `---`, авторазметка по пунктуации/паузам Whisper и перенос таймингов в блоки.
-- `VoiceoverTextPanel.xaml(.cs)`, `MainWindow.Voiceover.cs` — вкладка «Текст озвучки».
+- `VoiceoverTextPanel.xaml(.cs)`, `MainWindow.Voiceover.cs` — вкладка «Текст озвучки», кнопка `BoundaryButton` («Поставить границу» / «Убрать границу») и `Ctrl+M` для вставки/снятия `---` на новой строке.
 
 ### UI и тема Liquid Glass
 - `App.xaml`, `App.xaml.cs` — входная точка, глобальный `DispatcherUnhandledException` с записью в `cache\crash.log`. **Не подключает системную тему Windows!**
@@ -65,6 +65,9 @@
    - У `AudioPanel.PositionInput` нельзя задавать локальный `BorderBrush` в XAML — тест `AudioUiTests.CancelEmptyPositionClearsError` проверяет `DependencyProperty.UnsetValue`.
    - В `SrtFile.Commit` исходный `original` закрывается сразу после `File.Replace`, до `DeleteTemporary(recovery)`.
    - В `TimecodeInput` пробел блокируется в `PreviewKeyDown` для раздельных полей `HH/MM/SS/MS`.
+4. **Изоляция `Cursor="Hand"` от логического дерева WPF**:
+   - Запрещено задавать `Cursor="Hand"` в `<Style TargetType="TabItem">` или `<Style TargetType="ComboBox">` на корневом элементе: событие `Mouse.QueryCursorEvent` всплывает от содержимого к логическому родителю, из-за чего весь интерфейс начинает показывать курсор руки.
+   - `Cursor="Hand"` разрешён только на интерактивной части шаблона (`HeaderRoot` у невыбранного `TabItem` и `ToggleButton` у `ComboBox`). Проверяется тестом `AudioUiTests.NonInteractiveTabContentUsesDefaultCursor`.
 
 ---
 
@@ -73,7 +76,7 @@
 На текущей машине глобальный `dotnet` — 9.0, а проект требует `.NET 10 SDK`, который расположен локально:
 
 ```powershell
-$env:DOTNET_ROOT = "$env:LOCALAPPDATA\Temp\nue-launcher-sdk10\10.0.404"
+$env:DOTNET_ROOT = "$env:LOCALAPPDATA\Microsoft\dotnet-sdk-10"
 $env:NUGET_PACKAGES = "$env:LOCALAPPDATA\Temp\srt-editor-cli\packages"
 ```
 
@@ -99,4 +102,4 @@ $env:NUGET_PACKAGES = "$env:LOCALAPPDATA\Temp\srt-editor-cli\packages"
 - **v1.0.32–1.0.36:** Редизайн интерфейса в стиле **Apple Liquid Glass** (smoked obsidian + DWM Acrylic backdrop + SF Pro / Segoe UI Variable + капсульные кнопки + сегментированные вкладки) и новая векторная иконка Material Design 3 (`Assets/SrtEditor.ico`).
 - **v1.0.39:** Полное отключение `PresentationFramework.Fluent` (100% собственные стили всех контролов включая `ScrollBar`, `ToolTip`, `ContextMenu`, `MenuItem`, `ListBox`, `ComboBox` с явной кнопкой выпадающего списка и необрезанной тенью `Popup`), изоляция `DropShadowEffect` от текста/волны, защита `AudioPlayback` и `OggPcmBuffer` от сбоев устройств/хвостов VBR, лимит `Undo = 200`, `SocketsHttpHandler` для Whisper и глобальный `crash.log`.
 - **v1.0.41:** Добавлены 60fps GPU-анимации Liquid Glass: пружинный отклик нажатия кнопок, плавный iOS-слайд и сжатие у `CheckBox`, переключение `TabItem`, выезд и подсветка бейджа `ComboBox`, увеличение бегунка `AudioSlider`, плавное появление `ToolTip`/`ContextMenu`/`MenuItem`/`ScrollBar`, мягкий 24fps дрейф фонового свечения и `LiquidGlassWindow.AnimateReveal` для окон, вкладок, аудиопанели и смены субтитров в плеере.
-- **Текущая ревизия:** Исправлены визуальные регрессии (затемнение всего `Root` у неактивных кнопок, изоляция `PressedOverlay` от `HoverOverlay`, привязка hover карточек субтитров к `ListBoxItem.IsMouseOver`, мгновенный сброс `Popup`/`ContextMenu`, мягкий 5px reveal окон), ужесточён допуск хвоста VBR в `OggPcmBuffer` (≤ 100 мс / 10%) и `Volatile` для `length`, добавлен `AppDomain.UnhandledException` в `crash.log`.
+- **Текущая ревизия:** Исправлены визуальные регрессии (затемнение всего `Root` у неактивных кнопок, изоляция `PressedOverlay` от `HoverOverlay`, привязка hover карточек субтитров к `ListBoxItem.IsMouseOver`, мгновенный сброс `Popup`/`ContextMenu`, мягкий 5px reveal окон), ужесточён допуск хвоста VBR в `OggPcmBuffer` (≤ 100 мс / 10%) и `Volatile` для `length`, добавлен `AppDomain.UnhandledException` в `crash.log`, исправлено наследование `Cursor="Hand"` от `TabItem` и `ComboBox` внутрь неинтерактивных областей интерфейса (плюс `QueryCursorEvent`-тест в `AudioUiTests`), добавлена быстрая разметка начала блоков по `M` / `Ctrl+M` с автопереходом на следующий блок, в «Тексте озвучки» флажок заменён на кнопку «Поставить границу» / «Убрать границу» с `Ctrl+M`, а на `WaveformView` добавлены маркеры и номера блоков субтитров.
