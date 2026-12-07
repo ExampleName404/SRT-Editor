@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SrtEditor</AssemblyName>
     <ApplicationIcon>Assets\SrtEditor.ico</ApplicationIcon>
-    <SrtReleaseSeries>1.0</SrtReleaseSeries>
+    <SrtReleaseSeries>1.1</SrtReleaseSeries>
     <VersionPrefix>$(SrtReleaseSeries).0</VersionPrefix>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>

@@ -35,7 +35,7 @@ internal static class WhisperModel
         {
             PooledConnectionLifetime = TimeSpan.FromMinutes(5)
         });
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("SrtEditor/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SrtEditor/1.1");
         return client;
     }
 
