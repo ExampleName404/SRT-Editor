@@ -533,7 +533,7 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
 
     internal bool UpdateTimeDrag(Guid cueId, bool isEnd, long milliseconds,
         Guid? neighborCueId = null, bool neighborIsEnd = false, long neighborMilliseconds = 0,
-        bool neighborPushed = false)
+        bool neighborPushed = false, bool neighborSnapped = false)
     {
         if (dragSnapshot is null)
             return false;
@@ -576,7 +576,9 @@ internal sealed class EditorViewModel(VersionStore versionStore) : ObservableMod
             ? neighborIsEnd
                 ? $" (сдвинут конец блока {neighborIndex + 1})"
                 : $" (сдвинуто начало блока {neighborIndex + 1})"
-            : "";
+            : neighborSnapped && neighborIndex >= 0
+                ? $" (примагничено к блоку {neighborIndex + 1})"
+                : "";
         dragStatus = $"Блок {index + 1}: {(isEnd ? "конец" : "начало")} → {formatted}{suffix}";
         Status = dragStatus;
         return true;

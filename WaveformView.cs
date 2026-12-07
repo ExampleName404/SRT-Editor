@@ -41,6 +41,10 @@ public sealed class WaveformView : FrameworkElement
     private static readonly Brush ActiveFlagOverlay = MakeBrush(40, 255, 255, 255);
     private static readonly Pen ActiveFlagBorder = MakePen(255, 255, 255, 255, 1.55);
     private static readonly Brush EndChevronBrush = MakeBrush(225, 244, 248, 255);
+    private static readonly Pen SnapGuideGlowPen = MakePen(95, 90, 200, 250, 4.2);
+    private static readonly Pen SnapGuidePen = MakePen(245, 130, 220, 255, 1.35);
+    private static readonly Brush SnapDiamondBrush = MakeBrush(255, 224, 246, 255);
+    private static readonly Pen SnapDiamondBorder = MakePen(255, 10, 132, 255, 1.0);
 
     private sealed class MarkerTheme
     {
@@ -108,6 +112,7 @@ public sealed class WaveformView : FrameworkElement
     private Guid? selectedMarkerId;
     private WaveformMarkerHit? hoveredHandle;
     private WaveformMarkerHit? activeHandle;
+    private double? snapGuideMs;
     private Size renderedMarkerSize;
     private double renderedMarkerDpi;
     private DrawingGroup? cachedMarkers;
@@ -118,6 +123,7 @@ public sealed class WaveformView : FrameworkElement
     internal IReadOnlyList<WaveformCueMarker> Markers => markers;
     internal Guid? SelectedMarkerId => selectedMarkerId;
     internal double DurationMs => durationMs;
+    internal double? SnapGuideMs => snapGuideMs;
 
     public AudioWaveform? Waveform
     {
@@ -189,6 +195,16 @@ public sealed class WaveformView : FrameworkElement
             return;
 
         activeHandle = value;
+        cachedMarkers = null;
+        InvalidateVisual();
+    }
+
+    internal void SetSnapGuideMs(double? milliseconds)
+    {
+        if (snapGuideMs == milliseconds)
+            return;
+
+        snapGuideMs = milliseconds;
         cachedMarkers = null;
         InvalidateVisual();
     }
@@ -299,7 +315,7 @@ public sealed class WaveformView : FrameworkElement
         renderedMarkerSize = size;
         renderedMarkerDpi = dpi;
         cachedMarkers = DrawMarkers(markers, durationMs, selectedMarkerId, hoveredHandle, activeHandle,
-            size, viewport, topInset, dpi, out var hitBoxes);
+            snapGuideMs, size, viewport, topInset, dpi, out var hitBoxes);
         handleHitBoxes = hitBoxes;
     }
 
@@ -359,8 +375,8 @@ public sealed class WaveformView : FrameworkElement
     }
 
     private static DrawingGroup DrawMarkers(WaveformCueMarker[] markers, double durationMs, Guid? selectedId,
-        WaveformMarkerHit? hovered, WaveformMarkerHit? active, Size size, WaveformViewport viewport,
-        double topInset, double dpi, out List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
+        WaveformMarkerHit? hovered, WaveformMarkerHit? active, double? snapGuideMs, Size size,
+        WaveformViewport viewport, double topInset, double dpi, out List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
     {
         var result = new DrawingGroup();
         var clip = new RectangleGeometry(new Rect(size));
@@ -416,11 +432,45 @@ public sealed class WaveformView : FrameworkElement
                 }
             }
 
+            if (snapGuideMs is { } guideMs)
+                DrawSnapGuide(drawing, guideMs, durationMs, size, viewport, topInset);
+
             drawing.Pop();
         }
 
         result.Freeze();
         return result;
+    }
+
+    private static void DrawSnapGuide(DrawingContext drawing, double guideMs, double durationMs,
+        Size size, WaveformViewport viewport, double topInset)
+    {
+        if (durationMs <= 0)
+            return;
+
+        double gx = viewport.ToView(guideMs / durationMs) * size.Width;
+        if (gx < 0 || gx > size.Width)
+            return;
+
+        drawing.DrawLine(SnapGuideGlowPen, new Point(gx, 0), new Point(gx, size.Height));
+        drawing.DrawLine(SnapGuidePen, new Point(gx, 0), new Point(gx, size.Height));
+
+        if (topInset <= 0)
+            return;
+
+        const double radius = 3.4;
+        var diamond = new StreamGeometry();
+        using (var path = diamond.Open())
+        {
+            path.BeginFigure(new Point(gx, StripMidY - radius), isFilled: true, isClosed: true);
+            path.PolyLineTo([
+                new Point(gx + radius, StripMidY),
+                new Point(gx, StripMidY + radius),
+                new Point(gx - radius, StripMidY)
+            ], isStroked: true, isSmoothJoin: false);
+        }
+        diamond.Freeze();
+        drawing.DrawGeometry(SnapDiamondBrush, SnapDiamondBorder, diamond);
     }
 
     private static void DrawCueBackdropAndLines(DrawingContext drawing, WaveformCueMarker marker, bool selected,

@@ -256,6 +256,8 @@ internal static class AudioUiTests
         var voiceoverTab = (TabItem)window.FindName("VoiceoverTab");
         var voiceoverPanel = (VoiceoverTextPanel)window.FindName("VoiceoverPanel");
         var voiceoverSource = (TextBox)voiceoverPanel.FindName("SourceText");
+        var magnetButton = (System.Windows.Controls.Primitives.ToggleButton)panel.FindName("MagneticSnapButton");
+        bool previousSnap = EditorPreferences.ReadMagneticSnap();
         var content = (FrameworkElement)window.Content;
 
         try
@@ -342,6 +344,7 @@ internal static class AudioUiTests
                 "Pressing Escape cancels an active flag drag and restores the original timing.");
 
             // Elastic neighbor push & spring-back when dragging End past next block's Start (2500..5000 vs 6125..10000)
+            panel.IsMagneticSnapEnabled = false;
             Check.True(panel.TryBeginMarkerDragAt(new Point(seamX - 4, 10)),
                 "Setup drag moves cue 1 End back to 5s to create a gap before cue 2.");
             panel.MoveMarkerDragTo((5000.0 / 20_000.0) * wave.RenderSize.Width);
@@ -384,15 +387,89 @@ internal static class AudioUiTests
             Check.True(window.HandleShortcutKey(Key.Escape, ModifierKeys.None, isRepeat: false, wave) &&
                        first.End == "00:00:05,000" && second.Start == "00:00:06,125",
                 "Canceling Start push restores both cues cleanly.");
+
+            // Magnetic snap mode: toggle button, approach snap, detent hold, breakaway push, and re-arm
+            Check.True(magnetButton is not null && magnetButton.Cursor == Cursors.Hand,
+                "Audio panel includes the Magnetic Snap ToggleButton with Hand cursor.");
+            panel.IsMagneticSnapEnabled = false;
+            magnetButton!.IsChecked = true;
+            magnetButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check.True(panel.IsMagneticSnapEnabled && EditorPreferences.ReadMagneticSnap(),
+                "Clicking the magnet toggle enables magnetic snap and persists the setting.");
+
+            double cue2StartX = seamX;
+            double cue1EndX = firstEndAt5000X;
+            Check.True(panel.TryBeginMarkerDragAt(new Point(cue1EndX - 4, 10)),
+                "Begin magnetic End-flag drag on cue 1.");
+            panel.MoveMarkerDragTo(cue2StartX - 5.0);
+            Check.True(first.End == "00:00:06,125" && second.Start == "00:00:06,125" &&
+                       wave.SnapGuideMs == 6125 && editor.Status.Contains("примагничено", StringComparison.Ordinal),
+                "Approaching cue 2 Start magnetically snaps cue 1 End and displays the snap guide.");
+            panel.MoveMarkerDragTo(cue2StartX + 8.0);
+            Check.True(first.End == "00:00:06,125" && second.Start == "00:00:06,125" && wave.SnapGuideMs == 6125,
+                "Initial push past the touching boundary holds magnetically within the detent threshold.");
+            panel.MoveMarkerDragTo(cue2StartX + 22.0);
+            Check.True(wave.SnapGuideMs is null && first.End == second.Start &&
+                       SubtitleTime.TryParse(second.Start, out long pushedEndMs) && pushedEndMs > 6125,
+                "Dragging past the breakaway threshold pushes cue 2 Start forward.");
+            panel.MoveMarkerDragTo(cue2StartX - 20.0);
+            Check.True(second.Start == "00:00:06,125" && wave.SnapGuideMs is null,
+                "Pulling back past the re-arm threshold springs cue 2 Start back and re-arms the magnet.");
+            panel.MoveMarkerDragTo(cue2StartX - 5.0);
+            Check.True(first.End == "00:00:06,125" && wave.SnapGuideMs == 6125,
+                "Re-approaching cue 2 Start after re-arming snaps cleanly again.");
+            Check.True(window.HandleShortcutKey(Key.Escape, ModifierKeys.None, isRepeat: false, wave) &&
+                       wave.SnapGuideMs is null && first.End == "00:00:05,000" && second.Start == "00:00:06,125",
+                "Canceling magnetic End drag restores timings and clears the snap guide.");
+
+            Check.True(panel.TryBeginMarkerDragAt(new Point(cue2StartX + 4, 10)),
+                "Begin magnetic Start-flag drag on cue 2.");
+            panel.MoveMarkerDragTo(cue1EndX + 5.0);
+            Check.True(second.Start == "00:00:05,000" && first.End == "00:00:05,000" && wave.SnapGuideMs == 5000,
+                "Approaching cue 1 End magnetically snaps cue 2 Start.");
+            panel.MoveMarkerDragTo(cue1EndX - 8.0);
+            Check.True(second.Start == "00:00:05,000" && first.End == "00:00:05,000" && wave.SnapGuideMs == 5000,
+                "Start flag holds magnetically within the detent threshold.");
+            panel.MoveMarkerDragTo(cue1EndX - 22.0);
+            Check.True(wave.SnapGuideMs is null && first.End == second.Start &&
+                       SubtitleTime.TryParse(first.End, out long pushedStartMs) && pushedStartMs < 5000,
+                "Pushing Start flag past breakaway moves cue 1 End backward.");
+            Check.True(window.HandleShortcutKey(Key.Escape, ModifierKeys.None, isRepeat: false, wave) &&
+                       wave.SnapGuideMs is null && first.End == "00:00:05,000" && second.Start == "00:00:06,125",
+                "Canceling magnetic Start drag restores timings and clears the snap guide.");
+
             editor.Undo();
+            Check.True(first.End == "00:00:06,125" && second.Start == "00:00:06,125",
+                "Restoring touching seam for unstick and push checks.");
+
+            Check.True(panel.TryBeginMarkerDragAt(new Point(seamX - 4, 10)),
+                "Begin drag on already-touching cue 1 End.");
+            panel.MoveMarkerDragTo(seamX - 5.0);
+            Check.True(first.End != "00:00:06,125" && wave.SnapGuideMs is null,
+                "Pulling away from an already-touching boundary detaches immediately without sticking.");
+            window.HandleShortcutKey(Key.Escape, ModifierKeys.None, isRepeat: false, wave);
+
+            Check.True(panel.TryBeginMarkerDragAt(new Point(seamX - 4, 10)),
+                "Re-begin drag on touching seam to verify push detent.");
+            panel.MoveMarkerDragTo(seamX + 8.0);
+            Check.True(first.End == "00:00:06,125" && second.Start == "00:00:06,125" && wave.SnapGuideMs == 6125,
+                "Pushing right from an already-touching seam holds magnetically on first contact.");
+            panel.MoveMarkerDragTo(seamX + 22.0);
+            Check.True(wave.SnapGuideMs is null && SubtitleTime.TryParse(second.Start, out long touchingPushedMs) && touchingPushedMs > 6125,
+                "Continuing past breakaway pushes the touching neighbor forward.");
+            Check.True(window.HandleShortcutKey(Key.Escape, ModifierKeys.None, isRepeat: false, wave) &&
+                       first.End == "00:00:06,125" && second.Start == "00:00:06,125",
+                "Canceling touching seam push restores both cues cleanly.");
 
             wave.SetHoveredHandle(hitStart);
+            wave.SetSnapGuideMs(6125);
             var waveBitmap = new RenderTargetBitmap(720, 110, 96, 96, PixelFormats.Pbgra32);
             waveBitmap.Render(wave);
 
             wave.SetViewport(new WaveformViewport(0.05, 0.4));
             wave.UpdateLayout();
             waveBitmap.Render(wave);
+            wave.SetSnapGuideMs(null);
             wave.SetHoveredHandle(null);
             wave.SetViewport(WaveformViewport.Full);
 
@@ -410,6 +487,8 @@ internal static class AudioUiTests
         }
         finally
         {
+            panel.IsMagneticSnapEnabled = previousSnap;
+            EditorPreferences.SaveMagneticSnap(previousSnap);
             voiceoverPanel.Text = "";
             tabs.SelectedItem = subtitlesTab;
             editor.New();

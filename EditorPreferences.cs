@@ -12,12 +12,18 @@ internal static class EditorPreferences
     public static bool ReadSplitTimeInput()
         => ReadSettings()["splitTimeInput"] is JsonValue value && value.TryGetValue<bool>(out bool split) && split;
 
+    public static bool ReadMagneticSnap()
+        => ReadSettings()["magneticSnap"] is JsonValue value && value.TryGetValue<bool>(out bool enabled) && enabled;
+
     public static string? ReadWhisperModelId() => ReadString("whisperModel");
 
     public static string? ReadWhisperModelDirectory() => ReadString("whisperModelDirectory");
 
     public static void SaveSplitTimeInput(bool splitTimeInput) =>
         Save(settings => settings["splitTimeInput"] = splitTimeInput);
+
+    public static void SaveMagneticSnap(bool enabled) =>
+        Save(settings => settings["magneticSnap"] = enabled);
 
     public static void SaveWhisperModelId(string id) =>
         Save(settings => settings["whisperModel"] = id);

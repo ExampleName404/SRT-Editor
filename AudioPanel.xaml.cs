@@ -8,6 +8,10 @@ namespace SrtEditor;
 
 public partial class AudioPanel : UserControl
 {
+    private const double SnapApproachPixels = 9.0;
+    private const double SnapBreakawayPixels = 14.0;
+    private const double SnapRearmPixels = 12.0;
+
     private readonly record struct DragNeighbor(Guid CueId, WaveformMarkerEdge Edge, long OriginalMs);
     private readonly record struct MarkerDragState(
         WaveformMarkerHit Hit,
@@ -15,7 +19,9 @@ public partial class AudioPanel : UserControl
         double MaxMs,
         DragNeighbor? Neighbor,
         double OriginX,
-        bool HasMoved);
+        bool HasMoved,
+        bool StartedAtNeighbor,
+        bool DetentBroken);
 
     private readonly AudioPlayback playback = new();
     private WaveformViewport viewport = WaveformViewport.Full;
@@ -24,11 +30,12 @@ public partial class AudioPanel : UserControl
     private double previousProgress;
     private bool updatingPositionSlider;
     private Guid? selectedCueId;
+    private bool magneticSnapEnabled;
 
     internal event Action? OpenAudioRequested;
     internal event Action<string>? TranscriptionRequested;
     internal event Func<Guid, bool>? MarkerDragStarted;
-    internal event Action<Guid, WaveformMarkerEdge, long, Guid?, WaveformMarkerEdge, long, bool>? MarkerDragMoved;
+    internal event Action<Guid, WaveformMarkerEdge, long, Guid?, WaveformMarkerEdge, long, bool, bool>? MarkerDragMoved;
     internal event Action<bool>? MarkerDragFinished;
 
     public AudioPanel()
@@ -38,7 +45,19 @@ public partial class AudioPanel : UserControl
         playback.PropertyChanged += Playback_PropertyChanged;
         DataContext = playback;
         WaveDisplay.SetDuration(0);
+        IsMagneticSnapEnabled = EditorPreferences.ReadMagneticSnap();
         UpdateZoomControls();
+    }
+
+    internal bool IsMagneticSnapEnabled
+    {
+        get => magneticSnapEnabled;
+        set
+        {
+            magneticSnapEnabled = value;
+            if (MagneticSnapButton.IsChecked != value)
+                MagneticSnapButton.IsChecked = value;
+        }
     }
 
     internal bool CanTogglePlayback => playback.IsReady;
@@ -56,6 +75,7 @@ public partial class AudioPanel : UserControl
         EndPositionEdit();
         EndWaveformPan();
         WaveDisplay.SetHoveredHandle(null);
+        WaveDisplay.SetSnapGuideMs(null);
         SetViewport(WaveformViewport.Full);
         WaveDisplay.SetMarkers(BuildMarkers(cues));
         WaveDisplay.SetSelectedMarker(selectedCueId);
@@ -76,6 +96,7 @@ public partial class AudioPanel : UserControl
         EndPositionEdit();
         EndWaveformPan();
         WaveDisplay.SetHoveredHandle(null);
+        WaveDisplay.SetSnapGuideMs(null);
         SetViewport(WaveformViewport.Full);
         WaveDisplay.SetDuration(0);
         playback.Close();
@@ -108,6 +129,12 @@ public partial class AudioPanel : UserControl
     }
 
     private void Play_Click(object sender, RoutedEventArgs e) => TogglePlay(rewindOnPause: false);
+
+    private void MagneticSnap_Click(object sender, RoutedEventArgs e)
+    {
+        magneticSnapEnabled = MagneticSnapButton.IsChecked == true;
+        EditorPreferences.SaveMagneticSnap(magneticSnapEnabled);
+    }
     private void Stop_Click(object sender, RoutedEventArgs e)
     {
         playback.Stop();
@@ -363,7 +390,15 @@ public partial class AudioPanel : UserControl
         if (MarkerDragStarted?.Invoke(hit.CueId) != true)
             return false;
 
-        markerDrag = new MarkerDragState(hit, minMs, maxMs, neighbor, wavePoint.X, HasMoved: false);
+        double initialEdgeMs = hit.Edge == WaveformMarkerEdge.End
+            ? cueMarker.EndMs ?? cueMarker.StartMs
+            : cueMarker.StartMs;
+        bool startedAtNeighbor = neighbor is { } nbInitial &&
+                                 Math.Abs(initialEdgeMs - nbInitial.OriginalMs) <= 1.0;
+
+        markerDrag = new MarkerDragState(hit, minMs, maxMs, neighbor, wavePoint.X,
+            HasMoved: false, StartedAtNeighbor: startedAtNeighbor, DetentBroken: false);
+        WaveDisplay.SetSnapGuideMs(null);
         WaveDisplay.SetActiveHandle(hit);
         WaveDisplay.SetHoveredHandle(hit);
         WaveSurface.Cursor = Cursors.SizeWE;
@@ -433,37 +468,75 @@ public partial class AudioPanel : UserControl
 
     internal void MoveMarkerDragTo(double waveX)
     {
-        if (markerDrag is not { } drag || WaveDisplay.ActualWidth <= 0)
+        double width = WaveDisplay.ActualWidth;
+        if (markerDrag is not { } drag || width <= 0)
             return;
 
-        markerDrag = drag with { HasMoved = true };
-        double fraction = Math.Clamp(waveX / WaveDisplay.ActualWidth, 0, 1);
+        double fraction = Math.Clamp(waveX / width, 0, 1);
         double rawMs = viewport.ToTrack(fraction) * playback.TimelineLength;
         long clampedMs = (long)Math.Round(Math.Clamp(rawMs,
             Math.Min(drag.MinMs, drag.MaxMs), Math.Max(drag.MinMs, drag.MaxMs)));
 
         if (drag.Neighbor is { } nb)
         {
-            long neighborMs;
-            bool neighborPushed;
-            if (drag.Hit.Edge == WaveformMarkerEdge.End)
+            bool isEnd = drag.Hit.Edge == WaveformMarkerEdge.End;
+            bool neighborSnapped = false;
+            bool startedAtNeighbor = drag.StartedAtNeighbor;
+            bool detentBroken = drag.DetentBroken;
+
+            if (magneticSnapEnabled && playback.TimelineLength > 0)
             {
-                neighborMs = Math.Max(nb.OriginalMs, clampedMs);
-                neighborPushed = clampedMs > nb.OriginalMs;
-            }
-            else
-            {
-                neighborMs = Math.Min(nb.OriginalMs, clampedMs);
-                neighborPushed = clampedMs < nb.OriginalMs;
+                double neighborX = viewport.ToView(nb.OriginalMs / playback.TimelineLength) * width;
+                double signedPx = isEnd ? waveX - neighborX : neighborX - waveX;
+
+                if (startedAtNeighbor && signedPx < -SnapApproachPixels)
+                    startedAtNeighbor = false;
+
+                if (detentBroken)
+                {
+                    if (signedPx < -SnapRearmPixels)
+                        detentBroken = false;
+                }
+                else
+                {
+                    bool approachingSnap = !startedAtNeighbor && signedPx >= -SnapApproachPixels && signedPx < 0;
+                    bool holdingDetent = signedPx >= 0 && signedPx < SnapBreakawayPixels;
+                    if (approachingSnap || holdingDetent)
+                    {
+                        clampedMs = (long)Math.Round(Math.Clamp(nb.OriginalMs,
+                            Math.Min(drag.MinMs, drag.MaxMs), Math.Max(drag.MinMs, drag.MaxMs)));
+                        neighborSnapped = clampedMs == nb.OriginalMs;
+                    }
+                    else if (signedPx >= SnapBreakawayPixels)
+                    {
+                        detentBroken = true;
+                    }
+                }
             }
 
+            markerDrag = drag with
+            {
+                HasMoved = true,
+                StartedAtNeighbor = startedAtNeighbor,
+                DetentBroken = detentBroken
+            };
+
+            long neighborMs = isEnd
+                ? Math.Max(nb.OriginalMs, clampedMs)
+                : Math.Min(nb.OriginalMs, clampedMs);
+            bool neighborPushed = isEnd ? clampedMs > nb.OriginalMs : clampedMs < nb.OriginalMs;
+
+            WaveDisplay.SetSnapGuideMs(neighborSnapped ? nb.OriginalMs : null);
             WaveDisplay.UpdateMarkerTimes(drag.Hit.CueId, drag.Hit.Edge, clampedMs, nb.CueId, nb.Edge, neighborMs);
-            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs, nb.CueId, nb.Edge, neighborMs, neighborPushed);
+            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs,
+                nb.CueId, nb.Edge, neighborMs, neighborPushed, neighborSnapped);
         }
         else
         {
+            markerDrag = drag with { HasMoved = true };
+            WaveDisplay.SetSnapGuideMs(null);
             WaveDisplay.UpdateMarkerTimes(drag.Hit.CueId, drag.Hit.Edge, clampedMs);
-            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs, null, default, 0, false);
+            MarkerDragMoved?.Invoke(drag.Hit.CueId, drag.Hit.Edge, clampedMs, null, default, 0, false, false);
         }
     }
 
@@ -473,6 +546,7 @@ public partial class AudioPanel : UserControl
             return;
 
         markerDrag = null;
+        WaveDisplay.SetSnapGuideMs(null);
         WaveDisplay.SetActiveHandle(null);
         if (WaveSurface.IsMouseCaptured)
             WaveSurface.ReleaseMouseCapture();

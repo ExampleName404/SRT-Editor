@@ -127,6 +127,24 @@
                                         Click="ZoomIn_Click" ToolTip="Увеличить масштаб" AutomationProperties.Name="Увеличить масштаб" />
                             </StackPanel>
                         </Border>
+                        <Border DockPanel.Dock="Left" CornerRadius="14" Padding="2" Margin="6,0,0,0"
+                                Background="#1AFFFFFF" BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
+                                Visibility="{Binding HasSource, Converter={StaticResource VisibleWhenTrue}}">
+                            <ToggleButton x:Name="MagneticSnapButton" Style="{StaticResource GlassIconToggleButton}"
+                                          Click="MagneticSnap_Click"
+                                          ToolTip="Магнит границ: при первом касании граница прилипает к соседней, а при дальнейшем движении сдвигает её"
+                                          AutomationProperties.Name="Магнитная привязка границ">
+                                <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Data="M 3.5,11 L 3.5,7 A 4.5,4.5 0 0 1 12.5,7 L 12.5,11"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                              StrokeThickness="2.2" StrokeStartLineCap="Flat" StrokeEndLineCap="Flat" />
+                                        <Line X1="3.5" Y1="11.4" X2="3.5" Y2="14.2" Stroke="#FF6961" StrokeThickness="2.4" StrokeEndLineCap="Round" />
+                                        <Line X1="12.5" Y1="11.4" X2="12.5" Y2="14.2" Stroke="#5AC8FA" StrokeThickness="2.4" StrokeEndLineCap="Round" />
+                                    </Canvas>
+                                </Viewbox>
+                            </ToggleButton>
+                        </Border>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
                             <TextBlock Text="Громкость" Style="{StaticResource Caption}"
                                        VerticalAlignment="Center" Margin="0,0,6,0" />
