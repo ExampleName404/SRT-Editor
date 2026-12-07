@@ -100,15 +100,7 @@ internal static class TranscriptionDraft
             previousStart = start;
         }
 
-        for (int index = 0; index < result.Count; index++)
-        {
-            var current = result[index];
-            if (current.End > current.Start)
-                continue;
-
-            long nextBound = index + 1 < result.Count ? result[index + 1].Start : segmentEnd;
-            result[index] = current with { End = Math.Clamp(nextBound, current.Start, segmentEnd) };
-        }
+        TranscriptionService.EnsurePositiveWordDurations(result, segmentStart, segmentEnd);
 
         return result.ToArray();
     }

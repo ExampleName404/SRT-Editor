@@ -10,6 +10,7 @@ internal static class VoiceoverDocumentTests
     public static void Run()
     {
         RecognitionStartsAsText();
+        OpeningTextFilePreservesRecognitionAnchors();
         TextFilesKeepMarkersAndProtectExternalEdits();
         RecognitionOpensInTheCurrentWindow();
         TextTabCreatesSubtitlesOnRequest();
@@ -29,6 +30,45 @@ internal static class VoiceoverDocumentTests
         document.Reset();
         Check.True(!document.IsDirty && document.CreateCues(["Вторая."])[0].Start.Length == 0,
             "A new pasted text has no timing anchors from the previous transcription.");
+    }
+
+    private static void OpeningTextFilePreservesRecognitionAnchors()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"srt-editor-anchors-{Guid.NewGuid():N}.txt");
+        try
+        {
+            var document = new VoiceoverDocument();
+            RecognizedWord[] words =
+            [
+                new("Первая", 1200, 1600),
+                new("фраза", 1620, 2100),
+                new("Вторая", 2800, 3200),
+                new("часть", 3220, 3600)
+            ];
+            document.LoadRecognition([new("00:00:01,200", "00:00:03,600", "Первая фраза Вторая часть")], words);
+
+            File.WriteAllText(path, "Первая фраза\r\n---\r\nВторая часть");
+            document.Open(path);
+            Check.True(!document.IsDirty && document.FilePath == path,
+                "Opening a saved text file loads it cleanly without marking it dirty.");
+
+            string marked = document.MarkAutomatically("Первая фраза Вторая часть");
+            Check.True(marked.Contains("---", StringComparison.Ordinal),
+                "Auto-mark retains Whisper pause anchors after opening a text file.");
+
+            var cues = document.CreateCues(VoiceoverText.Split(document.Text, VoiceoverSplitMode.Boundaries));
+            Check.True(cues.Length == 2 && cues[0].Start == "00:00:01,200" && cues[0].End == "00:00:02,100" &&
+                       cues[1].Start == "00:00:02,800" && cues[1].End == "00:00:03,600",
+                "Opening a text file preserves Whisper timings until Reset is called.");
+
+            document.Reset();
+            Check.True(document.CreateCues(["Первая фраза"]).All(cue => cue.Start.Length == 0),
+                "Reset clears the saved Whisper timing anchors.");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static void TextFilesKeepMarkersAndProtectExternalEdits()

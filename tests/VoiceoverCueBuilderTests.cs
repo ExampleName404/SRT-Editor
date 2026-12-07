@@ -10,6 +10,7 @@ internal static class VoiceoverCueBuilderTests
         FindRecognizedPauses();
         MatchPausesAfterEditing();
         FuzzyMatchesEditedBoundariesAndUsesRealWordTimings();
+        KeepsTimingsWhenFirstOrLastWordEdited();
     }
 
     private static void SplitAndMergeTimedSpeech()
@@ -142,6 +143,74 @@ internal static class VoiceoverCueBuilderTests
             "В общем, впривожусь, нужно поправить то, что куда бы я не навелся.", words);
         Check.True(pauses.SetEquals([6]),
             "Auto-mark detects a real >=450ms word pause inside a single continuous Whisper segment.");
+    }
+
+    private static void KeepsTimingsWhenFirstOrLastWordEdited()
+    {
+        RecognizedWord[] firstEditedWords =
+        [
+            new("Собственно", 450, 900),
+            new("нужно", 920, 1200),
+            new("сделать", 1220, 1600),
+            new("так", 1620, 1900),
+            new("дели", 2100, 2300),
+            new("так", 2320, 2500),
+            new("тоже", 2520, 2800),
+            new("есть", 2820, 3100),
+            new("визуальный", 3120, 3600)
+        ];
+        var editedFirst = VoiceoverCueBuilder.Create([], [
+            "Впрочем нужно сделать так",
+            "редактор тоже есть визуальный"
+        ], firstEditedWords);
+        Check.True(IsRange(editedFirst[0], 450, 1900) && IsRange(editedFirst[1], 2100, 3600),
+            "Replacing the first word (1->1 or 2->1) still preserves the real start and end timings.");
+
+        RecognizedWord[] tailWords =
+        [
+            new("Это", 400, 700),
+            new("нужно", 720, 1000),
+            new("проверить", 1020, 1400),
+            new("прямо", 1420, 1750),
+            new("Дальше", 2100, 2500),
+            new("идёт", 2520, 2800),
+            new("текст", 2820, 3200)
+        ];
+        var editedLast = VoiceoverCueBuilder.Create([], [
+            "Это нужно проверить сейчас",
+            "Дальше идёт текст"
+        ], tailWords);
+        Check.True(IsRange(editedLast[0], 400, 1750) && IsRange(editedLast[1], 2100, 3200),
+            "Replacing the last word keeps the spoken end timing without stealing from the next block.");
+
+        var extraAppended = VoiceoverCueBuilder.Create([], [
+            "Это нужно прямо",
+            "Дальше идёт текст"
+        ], [
+            new("Это", 400, 700),
+            new("нужно", 720, 1000),
+            new("Дальше", 2100, 2500),
+            new("идёт", 2520, 2800),
+            new("текст", 2820, 3200)
+        ]);
+        Check.True(IsUntimed(extraAppended[0]) && IsRange(extraAppended[1], 2100, 3200),
+            "An extra appended word when the next spoken word starts the following block does not steal that word.");
+
+        var afterInsert = VoiceoverCueBuilder.Create([], [
+            "Вставленный комментарий.",
+            "Давайте проверять прямо сейчас",
+            "Дальше идёт текст"
+        ], [
+            new("Можно", 500, 800),
+            new("проверить", 820, 1200),
+            new("прямо", 1220, 1500),
+            new("сейчас", 1520, 1900),
+            new("Дальше", 2200, 2500),
+            new("идёт", 2520, 2800),
+            new("текст", 2820, 3200)
+        ]);
+        Check.True(IsUntimed(afterInsert[0]) && IsRange(afterInsert[1], 500, 1900) && IsRange(afterInsert[2], 2200, 3200),
+            "Lookahead recovers start timing after inserted commentary even when the block's first word was edited.");
     }
 
     private static Cue Timed(long start, long end, string text) => new(SubtitleTime.Format(start), SubtitleTime.Format(end), text);

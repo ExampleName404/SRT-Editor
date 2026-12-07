@@ -43,9 +43,14 @@ internal static class VoiceoverCueBuilder
             int last = TryMatchGroup(source, words, cursor);
             if (last == -1)
             {
-                (first, last) = FindLookaheadMatch(source, words, positions, cursor);
+                var nextWords = index + 1 < groups.Count ? ReadWords(groups[index + 1]) : null;
+                (first, last) = TryMatchEditedEdges(source, words, cursor, nextWords);
                 if (first < 0 || last < first)
-                    continue;
+                {
+                    (first, last) = FindLookaheadMatch(source, words, positions, cursor);
+                    if (first < 0 || last < first)
+                        continue;
+                }
             }
 
             cursor = last + 1;
@@ -234,7 +239,69 @@ internal static class VoiceoverCueBuilder
             s = end;
         }
 
+        if (foundFirst < 0 && words.Length >= 3)
+        {
+            string[] tail = words[1..];
+            for (int s = cursor + 2; s <= limit; s++)
+            {
+                if (!StartsMatch(source, tail, s))
+                    continue;
+
+                int end = TryMatchGroup(source, tail, s);
+                if (end < s)
+                    continue;
+
+                if (foundFirst >= 0)
+                    return (-1, -1);
+
+                foundFirst = s - 1;
+                foundLast = end;
+                s = end;
+            }
+        }
+
         return (foundFirst, foundLast);
+    }
+
+    private static (int First, int Last) TryMatchEditedEdges(List<TimedWord> source, string[] words,
+        int cursor, string[]? nextWords)
+    {
+        if (words.Length < 3 || cursor >= source.Count)
+            return (-1, -1);
+
+        int s = cursor;
+        int w = 0;
+        while (s < source.Count && w < words.Length && MatchStepForward(source, words, ref s, ref w))
+        {
+        }
+
+        if (w == words.Length - 1 && s < source.Count)
+        {
+            bool claimedByNext = nextWords is { Length: > 0 } && StartsMatch(source, nextWords, s);
+            if (!claimedByNext)
+                return (cursor, s);
+        }
+
+        ReadOnlySpan<(int SourceSkip, int WordSkip)> candidates = [(1, 1), (2, 1), (1, 2)];
+        foreach (var (sSkip, wSkip) in candidates)
+        {
+            if (sSkip == 1 && wSkip == 1)
+            {
+                if (words.Length < 3 || cursor + 1 >= source.Count)
+                    continue;
+            }
+            else if (words.Length < 4 || words.Length - wSkip < 2 || cursor + sSkip >= source.Count)
+            {
+                continue;
+            }
+
+            string[] tail = words[wSkip..];
+            int tailLast = TryMatchGroup(source, tail, cursor + sSkip);
+            if (tailLast >= cursor + sSkip)
+                return (cursor, tailLast);
+        }
+
+        return (-1, -1);
     }
 
     private static int FindUniqueExactMatch(List<TimedWord> source, string[] words, List<int> positions, int cursor)

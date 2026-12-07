@@ -11,6 +11,7 @@ internal static class TranscriptionDraftTests
         CheckTextWrapping();
         CheckChunkOwnership();
         ExtractWordTimestampsFromWhisperTokens();
+        TrimLeadingSilenceAndFixZeroLengthWords();
     }
 
     private static void CheckDraftRanges()
@@ -137,5 +138,64 @@ internal static class TranscriptionDraftTests
                    result.Words[1] == new RecognizedWord("понял", 450, 970) &&
                    result.Words[2] == new RecognizedWord("Дальше", 970, 1700),
             "CreateWithWords clamps word timings across deduplication and overlap trimming.");
+    }
+
+    private static void TrimLeadingSilenceAndFixZeroLengthWords()
+    {
+        const int rate = TranscriptionAudio.SampleRate;
+        var withSilence = new float[(int)(5.5 * rate)];
+        int silenceSamples = (int)(3.5 * rate);
+        for (int index = silenceSamples; index < withSilence.Length; index++)
+            withSilence[index] = 0.08f * MathF.Sin(2 * MathF.PI * 220f * index / rate);
+
+        long detectedOnset = TranscriptionService.DetectLeadingSilenceMs(withSilence, 0, 5500);
+        Check.True(detectedOnset is >= 3450 and <= 3520,
+            "DetectLeadingSilenceMs finds speech onset after leading silence with pre-roll.");
+
+        var continuous = new float[2 * rate];
+        for (int index = 0; index < continuous.Length; index++)
+            continuous[index] = 0.05f * MathF.Sin(2 * MathF.PI * 220f * index / rate);
+
+        Check.True(TranscriptionService.DetectLeadingSilenceMs(continuous, 0, 2000) == 0,
+            "DetectLeadingSilenceMs preserves start at 0 when audio starts immediately.");
+
+        var remapped = TranscriptionService.ExtractWords(0, 3480, 5500, [
+            ("[_BEG_]", 0, 0),
+            (" Привет", 0, 40),
+            (" мир", 50, 120),
+            (".", 120, 130)
+        ], rawSegmentStartMs: 0);
+        Check.True(remapped.Length == 2 && remapped[0].Start == 3480 && remapped[0].End > remapped[0].Start &&
+                   remapped[1].Start >= remapped[0].End && remapped[1].End <= 5500 && remapped[1].End > remapped[1].Start,
+            "ExtractWords remaps zero-anchored tokens into the speech window monotonically.");
+
+        var keptExplicit = TranscriptionService.ExtractWords(0, 3480, 5500, [
+            (" Привет", 355, 410),
+            (" мир", 420, 500)
+        ], rawSegmentStartMs: 0);
+        Check.True(keptExplicit.Length == 2 && keptExplicit[0].Start == 3550 && keptExplicit[0].End == 4100 &&
+                   keptExplicit[1].Start == 4200 && keptExplicit[1].End == 5000,
+            "ExtractWords preserves explicit token timestamps when Whisper already placed them after speech onset.");
+
+        var pinnedTail = TranscriptionService.ExtractWords(30_000, 30_000, 30_600, [
+            (" а", 20, 60),
+            (" ты", 60, 60),
+            (" еще", 60, 60)
+        ]);
+        Check.True(pinnedTail.Length == 3 && pinnedTail.All(word => word.End > word.Start) &&
+                   pinnedTail[0].Start == 30_200 && pinnedTail[2].End == 30_600 &&
+                   pinnedTail[0].End == pinnedTail[1].Start && pinnedTail[1].End == pinnedTail[2].Start,
+            "ExtractWords distributes clustered zero-length words at the segment tail into positive durations.");
+
+        var clamped = TranscriptionDraft.CreateWithWords([
+            new(TimeSpan.FromMilliseconds(30_000), TimeSpan.FromMilliseconds(30_600), "а ты еще", [
+                new("а", 30_200, 30_600),
+                new("ты", 30_600, 30_600),
+                new("еще", 30_600, 30_600)
+            ])
+        ], 31_000);
+        Check.True(clamped.Words.Length == 3 && clamped.Words.All(word => word.End > word.Start) &&
+                   clamped.Words[2].End == 30_600,
+            "CreateWithWords guarantees positive duration even for trailing zero-length words.");
     }
 }

@@ -36,7 +36,6 @@ internal sealed class VoiceoverDocument
     public void Open(string path)
     {
         var (text, fileEncoding, fileFingerprint) = SrtFile.ReadText(path);
-        Reset();
         Text = savedText = text.ReplaceLineEndings("\r\n");
         FilePath = path;
         encoding = fileEncoding;

@@ -78,14 +78,21 @@ internal static class TranscriptionService
                 if (BelongsToChunk(chunk, segment.Start, segment.End))
                 {
                     var offset = TimeSpan.FromTicks(chunk.StartSample * (TimeSpan.TicksPerSecond / SampleRate));
-                    var start = offset + segment.Start;
-                    var end = offset + segment.End;
                     long offsetMs = offset.Ticks / TimeSpan.TicksPerMillisecond;
-                    long segStartMs = Math.Max(0, start.Ticks / TimeSpan.TicksPerMillisecond);
-                    long segEndMs = Math.Max(segStartMs, end.Ticks / TimeSpan.TicksPerMillisecond);
+                    long localStartMs = Math.Max(0, segment.Start.Ticks / TimeSpan.TicksPerMillisecond);
+                    long localEndMs = Math.Max(localStartMs, segment.End.Ticks / TimeSpan.TicksPerMillisecond);
+                    long trimmedLocalStartMs = DetectLeadingSilenceMs(chunk.Samples, localStartMs, localEndMs);
+                    long rawSegStartMs = offsetMs + localStartMs;
+                    long segStartMs = offsetMs + trimmedLocalStartMs;
+                    long segEndMs = Math.Max(segStartMs, offsetMs + localEndMs);
+                    var start = trimmedLocalStartMs > localStartMs
+                        ? offset + TimeSpan.FromMilliseconds(trimmedLocalStartMs)
+                        : offset + segment.Start;
+                    var end = offset + segment.End;
                     RecognizedWord[] words = segment.Tokens is { Length: > 0 }
                         ? ExtractWords(offsetMs, segStartMs, segEndMs,
-                            segment.Tokens.Select(token => (token.Text, token.Start, token.End)).ToArray())
+                            segment.Tokens.Select(token => (token.Text, token.Start, token.End)).ToArray(),
+                            rawSegStartMs)
                         : [];
                     segments.Add(new(start, end, segment.Text, words));
                 }
@@ -98,25 +105,115 @@ internal static class TranscriptionService
         return draft;
     }
 
+    internal static long DetectLeadingSilenceMs(ReadOnlySpan<float> samples, long localStartMs, long localEndMs)
+    {
+        const int frameMs = 10;
+        const int frameSamples = SampleRate / 100; // 160 samples at 16 kHz
+        long maxMs = (long)samples.Length * 1000L / SampleRate;
+        long clampedStart = Math.Clamp(localStartMs, 0, maxMs);
+        long clampedEnd = Math.Clamp(localEndMs, clampedStart, maxMs);
+        if (clampedEnd - clampedStart < 160)
+            return localStartMs;
+
+        long firstSample = clampedStart * SampleRate / 1000L;
+        int availableFrames = (int)((samples.Length - firstSample) / frameSamples);
+        int frameCount = Math.Min((int)((clampedEnd - clampedStart) / frameMs), availableFrames);
+        if (frameCount < 4)
+            return localStartMs;
+
+        var frameRms = new float[frameCount];
+        float peakRms = 0;
+        for (int frame = 0; frame < frameCount; frame++)
+        {
+            int sampleOffset = (int)(firstSample + (long)frame * frameSamples);
+            double sumSquares = 0;
+            for (int index = 0; index < frameSamples; index++)
+            {
+                float sample = samples[sampleOffset + index];
+                sumSquares += (double)sample * sample;
+            }
+
+            float rms = (float)Math.Sqrt(sumSquares / frameSamples);
+            frameRms[frame] = rms;
+            if (rms > peakRms)
+                peakRms = rms;
+        }
+
+        if (peakRms < 0.003f)
+            return localStartMs;
+
+        var sortedRms = (float[])frameRms.Clone();
+        Array.Sort(sortedRms);
+        float noiseFloor = sortedRms[frameCount / 10];
+        float threshold = Math.Clamp(Math.Max(noiseFloor * 3.5f, peakRms * 0.12f), 0.0015f, 0.025f);
+
+        int speechFrame = -1;
+        for (int frame = 0; frame < frameCount; frame++)
+        {
+            float current = frameRms[frame];
+            if ((current >= threshold && frame + 1 < frameCount && frameRms[frame + 1] >= threshold) ||
+                current >= threshold * 2.0f)
+            {
+                speechFrame = frame;
+                break;
+            }
+        }
+
+        if (speechFrame < 0)
+            return localStartMs;
+
+        long onset = Math.Max(clampedStart, clampedStart + speechFrame * (long)frameMs - 20L);
+        return onset >= clampedStart + 40L && onset <= clampedEnd - 100L ? onset : localStartMs;
+    }
+
     internal static RecognizedWord[] ExtractWords(long offsetMs, long segmentStartMs, long segmentEndMs,
-        IReadOnlyList<(string? Text, long StartCentiseconds, long EndCentiseconds)> tokens)
+        IReadOnlyList<(string? Text, long StartCentiseconds, long EndCentiseconds)> tokens,
+        long rawSegmentStartMs = -1)
     {
         if (tokens.Count == 0 || segmentEndMs <= segmentStartMs)
             return [];
+
+        long effectiveRawStart = rawSegmentStartMs >= 0 && rawSegmentStartMs < segmentStartMs
+            ? rawSegmentStartMs
+            : segmentStartMs;
+        long firstRawStart = -1;
+        if (effectiveRawStart < segmentStartMs && segmentEndMs > effectiveRawStart)
+        {
+            foreach (var (text, startCs, _) in tokens)
+            {
+                if (IsIgnoredToken(text))
+                    continue;
+
+                firstRawStart = Math.Clamp(offsetMs + startCs * 10L, effectiveRawStart, segmentEndMs);
+                break;
+            }
+        }
+
+        bool remap = firstRawStart >= 0 && firstRawStart < segmentStartMs && segmentEndMs > effectiveRawStart;
+        double remapScale = remap ? (double)(segmentEndMs - segmentStartMs) / (segmentEndMs - effectiveRawStart) : 1.0;
+
+        long Remap(long rawMs)
+        {
+            if (!remap)
+                return Math.Clamp(rawMs, segmentStartMs, segmentEndMs);
+
+            long mapped = segmentStartMs + (long)Math.Round((rawMs - effectiveRawStart) * remapScale);
+            return Math.Clamp(mapped, segmentStartMs, segmentEndMs);
+        }
 
         var buffer = new StringBuilder();
         var charTimings = new List<(long StartMs, long EndMs)>();
         foreach (var (text, startCs, endCs) in tokens)
         {
-            if (string.IsNullOrEmpty(text) ||
-                (text.StartsWith('[') && text.EndsWith(']')) ||
-                (text.StartsWith("<|", StringComparison.Ordinal) && text.EndsWith("|>", StringComparison.Ordinal)))
+            if (IsIgnoredToken(text))
                 continue;
 
-            long tokenStart = Math.Clamp(offsetMs + startCs * 10L, segmentStartMs, segmentEndMs);
-            long tokenEnd = Math.Clamp(offsetMs + Math.Max(startCs, endCs) * 10L, tokenStart, segmentEndMs);
+            long rawStart = Math.Clamp(offsetMs + startCs * 10L, effectiveRawStart, segmentEndMs);
+            long rawEnd = Math.Clamp(offsetMs + Math.Max(startCs, endCs) * 10L, rawStart, segmentEndMs);
+            long tokenStart = Remap(rawStart);
+            long tokenEnd = Math.Max(tokenStart, Remap(rawEnd));
             buffer.Append(text);
-            for (int index = 0; index < text.Length; index++)
+            for (int index = 0; index < text!.Length; index++)
                 charTimings.Add((tokenStart, tokenEnd));
         }
 
@@ -165,17 +262,67 @@ internal static class TranscriptionService
             groupStart = groupEnd + 1;
         }
 
-        for (int index = 0; index < words.Count; index++)
-        {
-            if (words[index].End > words[index].Start)
-                continue;
-
-            long nextStart = index + 1 < words.Count ? words[index + 1].Start : segmentEndMs;
-            words[index] = words[index] with { End = Math.Clamp(nextStart, words[index].Start, segmentEndMs) };
-        }
+        EnsurePositiveWordDurations(words, segmentStartMs, segmentEndMs);
 
         return words.ToArray();
     }
+
+    internal static void EnsurePositiveWordDurations(List<RecognizedWord> words, long segmentStartMs, long segmentEndMs)
+    {
+        int index = 0;
+        while (index < words.Count)
+        {
+            if (words[index].End > words[index].Start)
+            {
+                index++;
+                continue;
+            }
+
+            int runStart = index;
+            int runEnd = runStart;
+            long t = words[runStart].Start;
+            while (runEnd + 1 < words.Count &&
+                   words[runEnd + 1].End <= words[runEnd + 1].Start &&
+                   words[runEnd + 1].Start == t)
+                runEnd++;
+
+            long nextBound = runEnd + 1 < words.Count ? words[runEnd + 1].Start : segmentEndMs;
+            if (nextBound > t)
+            {
+                DistributeSpan(words, runStart, runEnd, t, nextBound);
+            }
+            else if (runStart > 0 && words[runStart - 1].Start < t)
+            {
+                DistributeSpan(words, runStart - 1, runEnd, words[runStart - 1].Start, t);
+            }
+            else if (segmentStartMs < t)
+            {
+                DistributeSpan(words, runStart, runEnd, segmentStartMs, t);
+            }
+
+            index = runEnd + 1;
+        }
+    }
+
+    private static void DistributeSpan(List<RecognizedWord> words, int firstIndex, int lastIndex, long spanStart, long spanEnd)
+    {
+        int count = lastIndex - firstIndex + 1;
+        long duration = spanEnd - spanStart;
+        if (count <= 0 || duration <= 0)
+            return;
+
+        for (int offset = 0; offset < count; offset++)
+        {
+            long partStart = spanStart + duration * offset / count;
+            long partEnd = spanStart + duration * (offset + 1) / count;
+            words[firstIndex + offset] = words[firstIndex + offset] with { Start = partStart, End = partEnd };
+        }
+    }
+
+    private static bool IsIgnoredToken(string? text) =>
+        string.IsNullOrEmpty(text) ||
+        (text.StartsWith('[') && text.EndsWith(']')) ||
+        (text.StartsWith("<|", StringComparison.Ordinal) && text.EndsWith("|>", StringComparison.Ordinal));
 
     // Samples shared by adjacent chunks give the model context around the cut.
     // Intermediate chunks claim fragments by midpoint; the final chunk keeps trailing fragments
