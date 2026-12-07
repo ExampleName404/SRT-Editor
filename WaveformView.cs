@@ -414,21 +414,39 @@ public sealed class WaveformView : FrameworkElement
 
             if (topInset > 0)
             {
-                double lastFlagRight = double.NegativeInfinity;
-                foreach (var marker in markers)
+                var ordered = new WaveformCueMarker[markers.Length];
+                Array.Copy(markers, ordered, markers.Length);
+                Array.Sort(ordered, static (a, b) =>
                 {
+                    int cmp = a.StartMs.CompareTo(b.StartMs);
+                    return cmp != 0 ? cmp : a.Number.CompareTo(b.Number);
+                });
+
+                var occupied = new List<(double Left, double Right)>(ordered.Length * 2);
+                for (int index = 0; index < ordered.Length; index++)
+                {
+                    var marker = ordered[index];
                     if (selectedId.HasValue && marker.Id == selectedId.Value)
                         continue;
 
+                    double? nextStartX = null;
+                    for (int next = index + 1; next < ordered.Length; next++)
+                    {
+                        if (ordered[next].StartMs > marker.StartMs)
+                        {
+                            nextStartX = viewport.ToView(ordered[next].StartMs / durationMs) * size.Width;
+                            break;
+                        }
+                    }
+
                     DrawCueFlags(drawing, marker, selected: false, hovered, active, durationMs, size, viewport,
-                        dpi, ref lastFlagRight, hitBoxes);
+                        dpi, nextStartX, occupied, hitBoxes);
                 }
 
                 if (selected is { } selectedCue)
                 {
-                    double unusedRight = double.NegativeInfinity;
                     DrawCueFlags(drawing, selectedCue, selected: true, hovered, active, durationMs, size, viewport,
-                        dpi, ref unusedRight, hitBoxes);
+                        dpi, nextStartX: null, occupied: null, hitBoxes);
                 }
             }
 
@@ -518,7 +536,7 @@ public sealed class WaveformView : FrameworkElement
 
     private static void DrawCueFlags(DrawingContext drawing, WaveformCueMarker marker, bool selected,
         WaveformMarkerHit? hovered, WaveformMarkerHit? active, double durationMs, Size size,
-        WaveformViewport viewport, double dpi, ref double lastFlagRight,
+        WaveformViewport viewport, double dpi, double? nextStartX, List<(double Left, double Right)>? occupied,
         List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
     {
         double startX = viewport.ToView(marker.StartMs / durationMs) * size.Width;
@@ -542,35 +560,51 @@ public sealed class WaveformView : FrameworkElement
         if (endX is { } ex)
         {
             double spanW = ex - startX;
+            if (!selected && nextStartX is { } nx)
+                spanW = Math.Min(spanW, Math.Max(0, nx - startX));
+
             if (spanW >= desiredStartW + 10)
             {
                 startFlagW = desiredStartW;
                 endFlagW = 10;
             }
-            else if (spanW >= 14)
+            else if (spanW >= 18)
             {
-                startFlagW = Math.Max(8, Math.Min(desiredStartW, spanW - 7));
-                endFlagW = 6;
+                startFlagW = spanW - 7;
+                endFlagW = 7;
+            }
+            else if (spanW >= 9)
+            {
+                startFlagW = Math.Max(5, spanW - 5);
+                endFlagW = Math.Max(4, spanW - startFlagW);
             }
             else if (selected)
             {
-                startFlagW = Math.Clamp(spanW * 0.55, 6, 12);
-                endFlagW = Math.Clamp(spanW - startFlagW, 5, 9);
+                startFlagW = Math.Clamp((ex - startX) * 0.55, 6, 12);
+                endFlagW = Math.Clamp((ex - startX) - startFlagW, 5, 9);
             }
             else
             {
-                startFlagW = 10;
+                startFlagW = Math.Clamp(spanW > 1 ? spanW - 0.5 : 4.5, 3.5, 7);
                 drawEnd = false;
             }
         }
         else
         {
-            startFlagW = desiredStartW;
+            double room = !selected && nextStartX is { } nx ? Math.Max(0, nx - startX) : desiredStartW;
+            startFlagW = !selected && nextStartX.HasValue
+                ? Math.Clamp(room - 0.5, 3.5, desiredStartW)
+                : desiredStartW;
             drawEnd = false;
         }
 
-        if (drawStart && !selected && startX < lastFlagRight + 2)
+        if (drawStart && !selected && occupied is not null &&
+            HasFlagConflict(occupied, startX, startX + startFlagW))
             drawStart = false;
+
+        if (drawEnd && !selected && endX is { } checkEnd && occupied is not null &&
+            HasFlagConflict(occupied, checkEnd - endFlagW, checkEnd))
+            drawEnd = false;
 
         bool highlightStart = IsHandleEmphasized(marker.Id, WaveformMarkerEdge.Start, hovered, active);
         bool highlightEnd = IsHandleEmphasized(marker.Id, WaveformMarkerEdge.End, hovered, active);
@@ -578,19 +612,36 @@ public sealed class WaveformView : FrameworkElement
         if (drawEnd && endX is { } endRight)
         {
             DrawLeftFlag(drawing, endRight, endFlagW, theme, selected, highlightEnd);
-            hitBoxes.Add((new Rect(endRight - endFlagW - 2, 0, endFlagW + 2, MarkerStripHeight + 2),
+            double endHitLeftPad = drawStart && endRight - startX < endFlagW + startFlagW + 2
+                ? Math.Max(0, (endRight - endFlagW) - (startX + startFlagW))
+                : 2;
+            hitBoxes.Add((new Rect(endRight - endFlagW - endHitLeftPad, 0, endFlagW + endHitLeftPad, MarkerStripHeight + 2),
                 new WaveformMarkerHit(marker.Id, marker.Number, WaveformMarkerEdge.End)));
-            lastFlagRight = Math.Max(lastFlagRight, endRight);
+            occupied?.Add((endRight - endFlagW, endRight));
         }
 
         if (drawStart)
         {
-            bool showNumber = startFlagW >= text.Width + 7;
+            bool showNumber = startFlagW >= text.Width + 5.5;
             DrawRightFlag(drawing, startX, startFlagW, showNumber ? text : null, theme, selected, highlightStart);
-            hitBoxes.Add((new Rect(startX, 0, startFlagW + 2, MarkerStripHeight + 2),
+            double startHitRightPad = drawEnd && endX is { } ex2 && ex2 - startX < endFlagW + startFlagW + 2
+                ? Math.Max(0, (ex2 - endFlagW) - (startX + startFlagW))
+                : 2;
+            hitBoxes.Add((new Rect(startX, 0, startFlagW + startHitRightPad, MarkerStripHeight + 2),
                 new WaveformMarkerHit(marker.Id, marker.Number, WaveformMarkerEdge.Start)));
-            lastFlagRight = Math.Max(lastFlagRight, startX + startFlagW);
+            occupied?.Add((startX, startX + startFlagW));
         }
+    }
+
+    private static bool HasFlagConflict(List<(double Left, double Right)> occupied, double left, double right)
+    {
+        for (int index = occupied.Count - 1; index >= 0; index--)
+        {
+            var band = occupied[index];
+            if (Math.Min(band.Right, right) - Math.Max(band.Left, left) > 0.5)
+                return true;
+        }
+        return false;
     }
 
     private static bool IsHandleEmphasized(Guid cueId, WaveformMarkerEdge edge,
@@ -601,7 +652,7 @@ public sealed class WaveformView : FrameworkElement
     private static void DrawRightFlag(DrawingContext drawing, double startX, double width, FormattedText? text,
         MarkerTheme theme, bool selected, bool emphasized)
     {
-        const double tipWidth = 4.5;
+        double tipWidth = Math.Min(4.5, width * 0.36);
         double tipBaseX = Math.Max(startX + 1.5, startX + width - tipWidth);
         double tipX = startX + width;
 

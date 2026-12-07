@@ -35,6 +35,9 @@ internal static class AudioUiTests
             DisabledButtonsDimEntireControl(window);
             NonInteractiveTabContentUsesDefaultCursor(window);
             EmptySrtPanelVisibilityAndDropFilter(window);
+            AudioPanelSupportsDragAndDrop(panel);
+            VerticalSplittersResizeColumns(window, panel);
+            DenseAndTouchingWaveformFlagsStayVisible(panel);
             MarkStartShortcutAndWaveformMarkers(window, panel, playback, source);
         }
         finally
@@ -493,6 +496,120 @@ internal static class AudioUiTests
             tabs.SelectedItem = subtitlesTab;
             editor.New();
             content.UpdateLayout();
+        }
+    }
+
+    private static void AudioPanelSupportsDragAndDrop(AudioPanel panel)
+    {
+        Check.True(panel.AllowDrop && panel.Content is Grid rootGrid && rootGrid.Background == Brushes.Transparent,
+            "AudioPanel accepts drag-and-drop across the entire hit-testable surface.");
+
+        string tempWav = Path.Combine(Path.GetTempPath(), $"srt-editor-drop-{Guid.NewGuid():N}.wav");
+        string tempMp3 = Path.Combine(Path.GetTempPath(), $"srt-editor-drop-{Guid.NewGuid():N}.MP3");
+        string tempOgg = Path.Combine(Path.GetTempPath(), $"srt-editor-drop-{Guid.NewGuid():N}.ogg");
+        string tempSrt = Path.Combine(Path.GetTempPath(), $"srt-editor-drop-{Guid.NewGuid():N}.srt");
+        try
+        {
+            File.WriteAllText(tempWav, "");
+            File.WriteAllText(tempMp3, "");
+            File.WriteAllText(tempOgg, "");
+            File.WriteAllText(tempSrt, "");
+            Check.True(AudioPanel.FindDroppedAudioPath([tempSrt, tempWav]) == tempWav &&
+                       AudioPanel.FindDroppedAudioPath([tempMp3]) == tempMp3 &&
+                       AudioPanel.FindDroppedAudioPath([tempOgg]) == tempOgg,
+                "AudioPanel drop filter selects existing audio files regardless of extension case.");
+            Check.True(AudioPanel.FindDroppedAudioPath([tempSrt, tempWav + ".missing.wav"]) is null,
+                "AudioPanel drop filter rejects subtitle and missing files.");
+        }
+        finally
+        {
+            File.Delete(tempWav);
+            File.Delete(tempMp3);
+            File.Delete(tempOgg);
+            File.Delete(tempSrt);
+        }
+    }
+
+    private static void VerticalSplittersResizeColumns(MainWindow window, AudioPanel panel)
+    {
+        var subtitlesSplitter = window.FindName("SubtitlesSplitter") as GridSplitter;
+        var audioColumnsSplitter = panel.FindName("AudioColumnsSplitter") as GridSplitter;
+        foreach (var splitter in new[] { subtitlesSplitter, audioColumnsSplitter })
+        {
+            Check.True(splitter is not null &&
+                       splitter.ResizeDirection == GridResizeDirection.Columns &&
+                       splitter.ResizeBehavior == GridResizeBehavior.PreviousAndNext &&
+                       splitter.Cursor == Cursors.SizeWE,
+                "Vertical GridSplitter uses PreviousAndNext column resizing with SizeWE cursor.");
+        }
+    }
+
+    private static void DenseAndTouchingWaveformFlagsStayVisible(AudioPanel panel)
+    {
+        var wave = (WaveformView)panel.FindName("WaveDisplay");
+        wave.Measure(new Size(720, 96));
+        wave.Arrange(new Rect(0, 0, 720, 96));
+        wave.UpdateLayout();
+
+        try
+        {
+            wave.SetSelectedMarker(null);
+
+            // 1. Contiguous FillEnds blocks (0..3s, 3..6s, ..., 15..18s): every block keeps both Start & End flags.
+            var touching = new WaveformCueMarker[6];
+            for (int i = 0; i < touching.Length; i++)
+                touching[i] = new WaveformCueMarker(Guid.NewGuid(), i + 1, i * 3000.0, (i + 1) * 3000.0);
+            wave.SetMarkers(touching);
+            for (int i = 0; i < touching.Length; i++)
+            {
+                double sx = touching[i].StartMs / 20_000.0 * 720.0;
+                double ex = touching[i].EndMs!.Value / 20_000.0 * 720.0;
+                Check.True(wave.HitTestMarkerHandle(new Point(sx + 4, 10)) ==
+                           new WaveformMarkerHit(touching[i].Id, i + 1, WaveformMarkerEdge.Start),
+                    $"Touching block {i + 1} Start flag stays visible at the seam.");
+                Check.True(wave.HitTestMarkerHandle(new Point(ex - 3, 10)) ==
+                           new WaveformMarkerHit(touching[i].Id, i + 1, WaveformMarkerEdge.End),
+                    $"Touching block {i + 1} End flag stays visible at the seam.");
+            }
+
+            // 2. Many dense contiguous blocks (40 blocks x 500ms = 18px each across 20s): all 40 keep visible flags.
+            var dense = new WaveformCueMarker[40];
+            for (int i = 0; i < dense.Length; i++)
+                dense[i] = new WaveformCueMarker(Guid.NewGuid(), i + 1, i * 500.0, (i + 1) * 500.0);
+            wave.SetMarkers(dense);
+            for (int i = 0; i < dense.Length; i++)
+            {
+                double sx = dense[i].StartMs / 20_000.0 * 720.0;
+                Check.True(wave.HitTestMarkerHandle(new Point(sx + 2, 10)) ==
+                           new WaveformMarkerHit(dense[i].Id, i + 1, WaveformMarkerEdge.Start),
+                    $"Dense cue {i + 1} (18px wide) still displays an interactive Start flag.");
+            }
+
+            // 3. Dense M-stamped start-only markers (25 x 500ms apart, End == null): none are hidden by neighbors.
+            var stamped = new WaveformCueMarker[25];
+            for (int i = 0; i < stamped.Length; i++)
+                stamped[i] = new WaveformCueMarker(Guid.NewGuid(), i + 1, i * 500.0, null);
+            wave.SetMarkers(stamped);
+            for (int i = 0; i < stamped.Length; i++)
+            {
+                double sx = stamped[i].StartMs / 20_000.0 * 720.0;
+                Check.True(wave.HitTestMarkerHandle(new Point(sx + 3, 10)) ==
+                           new WaveformMarkerHit(stamped[i].Id, i + 1, WaveformMarkerEdge.Start),
+                    $"Dense Start-only marker {i + 1} remains visible and clickable.");
+            }
+
+            // 4. Overlapping long marker [0..15s] never suppresses inner markers ([3..5s], [6..8s]).
+            var outer = new WaveformCueMarker(Guid.NewGuid(), 1, 0, 15_000);
+            var inner1 = new WaveformCueMarker(Guid.NewGuid(), 2, 3_000, 5_000);
+            var inner2 = new WaveformCueMarker(Guid.NewGuid(), 3, 6_000, 8_000);
+            wave.SetMarkers([outer, inner1, inner2]);
+            Check.True(wave.HitTestMarkerHandle(new Point(3_000.0 / 20_000.0 * 720.0 + 4, 10))?.CueId == inner1.Id &&
+                       wave.HitTestMarkerHandle(new Point(6_000.0 / 20_000.0 * 720.0 + 4, 10))?.CueId == inner2.Id,
+                "Overlapping outer cue End does not hide nested cue flags.");
+        }
+        finally
+        {
+            wave.SetMarkers([]);
         }
     }
 

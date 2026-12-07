@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:SrtEditor"
         Title="{Binding WindowTitle}" Icon="Assets/SrtEditor.ico"
-        Width="1260" Height="800" MinWidth="940" MinHeight="640"
+        Width="1260" Height="800" MinWidth="880" MinHeight="580"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
@@ -14,7 +14,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Margin" Value="0,0,0,5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
@@ -124,7 +124,7 @@
             </Ellipse>
         </Grid>
 
-        <Grid Margin="22,18,22,12">
+        <Grid Margin="10,8,10,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition x:Name="EditorRow" Height="*" MinHeight="180" />
@@ -134,26 +134,30 @@
         </Grid.RowDefinitions>
 
         <!-- macOS Tahoe Floating Liquid Glass Top Header -->
-        <Grid Margin="0,0,0,14">
+        <Grid Margin="0,0,0,7">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="2,0,16,0" VerticalAlignment="Center">
-                <TextBlock Text="SRT Editor" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold"
-                           Foreground="{StaticResource Ink}" />
-                <TextBlock x:Name="SubtitleFileLabel" Text="{Binding FileLabel}" Style="{StaticResource Caption}" Margin="0,2,0,0"
-                           TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}" />
-                <TextBlock x:Name="VoiceoverFileLabel" Style="{StaticResource Caption}" Margin="0,2,0,0"
-                           TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-            </StackPanel>
+            <DockPanel Margin="2,0,12,0" VerticalAlignment="Center">
+                <TextBlock DockPanel.Dock="Left" Text="SRT Editor" FontFamily="{StaticResource DisplayFont}" FontSize="16.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource Ink}" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Left" Text="·" Style="{StaticResource Caption}" Foreground="{StaticResource Subtle}"
+                           Margin="8,0,8,0" VerticalAlignment="Center" />
+                <Grid VerticalAlignment="Center">
+                    <TextBlock x:Name="SubtitleFileLabel" Text="{Binding FileLabel}" Style="{StaticResource Caption}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}" />
+                    <TextBlock x:Name="VoiceoverFileLabel" Style="{StaticResource Caption}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                </Grid>
+            </DockPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <!-- Document Actions Floating Glass Pill Cluster (shadow isolated on sibling Border) -->
-                <Grid Margin="0,0,10,0">
-                    <Border CornerRadius="20" Background="{StaticResource GlassChromeFill}"
+                <Grid Margin="0,0,6,0">
+                    <Border CornerRadius="16" Background="{StaticResource GlassChromeFill}"
                             BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
                             Effect="{StaticResource GlassPillShadow}" IsHitTestVisible="False" />
-                    <StackPanel Orientation="Horizontal" Margin="4">
+                    <StackPanel Orientation="Horizontal" Margin="3">
                         <Button Content="Новый" Click="New_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+N" />
                         <Button Content="Открыть…" Click="Open_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+O" />
                         <Button Content="Сохранить" Click="Save_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+S" />
@@ -162,10 +166,10 @@
                 </Grid>
                 <!-- History & Utility Floating Glass Pill Cluster (shadow isolated on sibling Border) -->
                 <Grid>
-                    <Border CornerRadius="20" Background="{StaticResource GlassChromeFill}"
+                    <Border CornerRadius="16" Background="{StaticResource GlassChromeFill}"
                             BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
                             Effect="{StaticResource GlassPillShadow}" IsHitTestVisible="False" />
-                    <StackPanel Orientation="Horizontal" Margin="4">
+                    <StackPanel Orientation="Horizontal" Margin="3">
                         <Button x:Name="SubtitleUndo" Content="Отменить" Click="Undo_Click" Style="{StaticResource ToolbarGlassButton}"
                                 IsEnabled="{Binding CanUndo}" ToolTip="Ctrl+Z" />
                         <Button x:Name="VoiceoverUndo" Content="Отменить" Click="Undo_Click" Style="{StaticResource ToolbarGlassButton}"
@@ -184,40 +188,41 @@
             <TabItem x:Name="SubtitlesTab" Header="Субтитры">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.55*" MinWidth="545" />
-                        <ColumnDefinition Width="14" />
-                        <ColumnDefinition Width="*" MinWidth="260" />
+                        <ColumnDefinition Width="1.65*" MinWidth="420" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" MinWidth="200" />
                     </Grid.ColumnDefinitions>
 
                     <!-- Left Content Pane: Subtitles -->
                     <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
-                            BorderThickness="1" CornerRadius="22" Padding="16,14,16,10">
+                            BorderThickness="1" CornerRadius="14" Padding="10,8,10,8">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <DockPanel Margin="2,0,2,10">
-                                <Border DockPanel.Dock="Right" CornerRadius="10" Padding="9,3"
+                            <DockPanel Margin="0,0,0,6">
+                                <Border DockPanel.Dock="Right" CornerRadius="9" Padding="8,2" Margin="8,0,0,2"
                                         Background="#1AFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1"
                                         VerticalAlignment="Center">
                                     <TextBlock Text="{Binding BlockCount}" Style="{StaticResource Caption}"
                                                Foreground="{StaticResource Ink}" />
                                 </Border>
-                                <TextBlock Text="Субтитры" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                                <WrapPanel>
+                                    <Button Content="Добавить блок" Click="Add_Click" Margin="0,0,6,2"
+                                            MinHeight="27" Padding="10,3" FontSize="12.5"
+                                            ToolTip="Вставить после выбранного блока (Ctrl+Enter)" />
+                                    <Button Content="Удалить" Click="Delete_Click" IsEnabled="{Binding HasSelection}"
+                                            Style="{StaticResource DestructiveButton}" Margin="0,0,6,2"
+                                            MinHeight="27" Padding="10,3" FontSize="12.5" />
+                                    <Button Content="Заполнить концы по следующим началам" Click="FillEnds_Click"
+                                            IsEnabled="{Binding HasMultipleCues}" Style="{StaticResource PrimaryButton}"
+                                            MinHeight="27" Padding="10,3" FontSize="12.5"
+                                            ToolTip="Заполнить концы по началам следующих блоков. Совет: выделите блок и нажимайте M (или Ctrl+M) во время аудио, чтобы быстро расставить начала."
+                                            Margin="0,0,0,2" />
+                                </WrapPanel>
                             </DockPanel>
-                            <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-                                <Button Content="Добавить блок" Click="Add_Click" Margin="0,0,8,4"
-                                        ToolTip="Вставить после выбранного блока (Ctrl+Enter)" />
-                                <Button Content="Удалить" Click="Delete_Click" IsEnabled="{Binding HasSelection}"
-                                        Style="{StaticResource DestructiveButton}" Margin="0,0,8,4" />
-                                <Button Content="Заполнить концы по следующим началам" Click="FillEnds_Click"
-                                        IsEnabled="{Binding HasMultipleCues}" Style="{StaticResource PrimaryButton}"
-                                        ToolTip="Заполнить концы по началам следующих блоков. Совет: выделите блок и нажимайте M (или Ctrl+M) во время аудио, чтобы быстро расставить начала."
-                                        Margin="0,0,0,4" />
-                            </WrapPanel>
-                            <ListBox x:Name="CueList" Grid.Row="2" ItemsSource="{Binding Rows}"
+                            <ListBox x:Name="CueList" Grid.Row="1" ItemsSource="{Binding Rows}"
                                      SelectedItem="{Binding Selected, Mode=TwoWay}"
                                      ItemContainerStyle="{StaticResource CueContainer}" Background="Transparent"
                                      BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -227,7 +232,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Background="Transparent">
-                                            <Border CornerRadius="16" BorderThickness="1">
+                                            <Border CornerRadius="12" BorderThickness="1">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
                                                         <Setter Property="Background" Value="{StaticResource Card}" />
@@ -250,7 +255,7 @@
                                                     </Style>
                                                 </Border.Style>
                                             </Border>
-                                            <Border x:Name="CardHover" CornerRadius="16" Background="#12FFFFFF" Opacity="0" IsHitTestVisible="False">
+                                            <Border x:Name="CardHover" CornerRadius="12" Background="#12FFFFFF" Opacity="0" IsHitTestVisible="False">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
                                                         <Style.Triggers>
@@ -276,46 +281,46 @@
                                                     </Style>
                                                 </Border.Style>
                                             </Border>
-                                            <Grid Margin="12,10,12,10">
+                                            <Grid Margin="8,6,8,6">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="40" />
+                                                    <ColumnDefinition Width="32" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <StackPanel Margin="0,0,10,0">
-                                                    <Border CornerRadius="10" Padding="4,2" Background="#1AFFFFFF"
+                                                <StackPanel Margin="0,0,7,0">
+                                                    <Border CornerRadius="8" Padding="3,1" Background="#1AFFFFFF"
                                                             BorderBrush="{StaticResource Line}" BorderThickness="1"
                                                             HorizontalAlignment="Stretch">
                                                         <TextBlock Text="{Binding Number}" TextAlignment="Center"
-                                                                   FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5"
                                                                    FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
                                                     </Border>
-                                                    <Border Padding="1,6" Background="Transparent" Cursor="SizeAll"
+                                                    <Border Padding="1,3" Background="Transparent" Cursor="SizeAll"
                                                             ToolTip="Перетащить блок" PreviewMouseLeftButtonDown="Grip_MouseDown"
                                                             PreviewMouseMove="Grip_MouseMove" PreviewMouseLeftButtonUp="Grip_MouseUp">
-                                                        <TextBlock Text="⠿" TextAlignment="Center" FontSize="17"
+                                                        <TextBlock Text="⠿" TextAlignment="Center" FontSize="15"
                                                                    Foreground="{StaticResource Muted}" />
                                                     </Border>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1">
-                                                    <WrapPanel Margin="0,0,0,7">
-                                                        <local:TimecodeInput x:Name="StartInput" Label="Начало" Margin="0,0,10,4"
+                                                    <WrapPanel Margin="0,0,0,5">
+                                                        <local:TimecodeInput x:Name="StartInput" Label="Начало" Margin="0,0,8,2"
                                                                              Text="{Binding Start, UpdateSourceTrigger=PropertyChanged}"
                                                                              Split="{Binding DataContext.SplitTimeInput, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                              PreviewKeyDown="StartInput_PreviewKeyDown" LostKeyboardFocus="Field_LostKeyboardFocus" />
-                                                        <local:TimecodeInput x:Name="EndInput" Label="Конец" Margin="0,0,10,4"
+                                                        <local:TimecodeInput x:Name="EndInput" Label="Конец" Margin="0,0,8,2"
                                                                              Text="{Binding End, UpdateSourceTrigger=PropertyChanged}"
                                                                              Split="{Binding DataContext.SplitTimeInput, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                              LostKeyboardFocus="Field_LostKeyboardFocus" />
                                                         <Button Content="Взять конец предыдущего" Click="CopyPreviousEnd_Click"
-                                                                IsEnabled="{Binding HasPrevious}" VerticalAlignment="Bottom"
-                                                                Margin="0,0,0,4" Padding="11,5" MinHeight="28" FontSize="12" IsTabStop="False"
+                                                                IsEnabled="{Binding HasPrevious}" VerticalAlignment="Center"
+                                                                Margin="0,0,0,2" Padding="9,2" MinHeight="26" FontSize="11.5" IsTabStop="False"
                                                                 ToolTip="Подставить конец предыдущего блока в поле «Начало»" />
                                                     </WrapPanel>
                                                     <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
-                                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="135"
-                                                             VerticalScrollBarVisibility="Auto" IsUndoEnabled="False"
+                                                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="36" MaxHeight="135"
+                                                             Padding="8,5" VerticalScrollBarVisibility="Auto" IsUndoEnabled="False"
                                                              AutomationProperties.Name="Текст субтитра" LostKeyboardFocus="Field_LostKeyboardFocus" />
-                                                    <TextBlock Text="{Binding IssueText}" Margin="2,6,0,0" TextWrapping="Wrap" FontSize="12">
+                                                    <TextBlock Text="{Binding IssueText}" Margin="2,4,0,0" TextWrapping="Wrap" FontSize="11.5">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -338,7 +343,7 @@
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                            <Button x:Name="OpenSrtEmptyPanel" Grid.Row="2" Margin="0,2,0,2"
+                            <Button x:Name="OpenSrtEmptyPanel" Grid.Row="1" Margin="0,2,0,2"
                                     Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"
                                     BorderThickness="1" MinHeight="0" Padding="24"
                                     Click="OpenSrt_Click" AllowDrop="True"
@@ -358,34 +363,39 @@
                         </Grid>
                     </Border>
 
+                    <!-- Vertical Splitter between Subtitles & Preview -->
+                    <GridSplitter x:Name="SubtitlesSplitter" Grid.Column="1" Style="{StaticResource VerticalGlassSplitter}"
+                                  ToolTip="Перетащите, чтобы изменить ширину списка и предпросмотра"
+                                  AutomationProperties.Name="Ширина списка и предпросмотра" />
+
                     <!-- Right Content Pane: SRT Preview & Diff -->
                     <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
-                            BorderThickness="1" CornerRadius="22" Padding="16,14,16,14">
+                            BorderThickness="1" CornerRadius="14" Padding="10,8,10,8">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="Предпросмотр SRT" Style="{StaticResource SectionTitle}" Margin="2,0,0,10" />
-                            <StackPanel Grid.Row="1" Margin="2,0,2,10">
-                                <CheckBox Content="Показать изменения" IsChecked="{Binding ShowChanges}"
-                                          HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,4" />
-                                <StackPanel Margin="0,6,0,0"
-                                            Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
-                                    <TextBlock Text="{Binding ComparisonLabel}" FontWeight="SemiBold" TextWrapping="Wrap"
-                                               Foreground="{StaticResource Ink}" />
-                                    <WrapPanel Margin="0,4,0,0">
-                                        <TextBlock Text="{Binding DiffSummary}" Style="{StaticResource Caption}"
-                                                   VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <Button Content="Сравнить с последней" Click="LatestComparison_Click"
-                                                Visibility="{Binding HasOlderComparison, Converter={StaticResource VisibleWhenTrue}}"
-                                                MinHeight="26" Padding="10,2" FontSize="12" />
-                                    </WrapPanel>
-                                </StackPanel>
-                            </StackPanel>
+                            <DockPanel Margin="2,0,2,6">
+                                <CheckBox DockPanel.Dock="Right" Content="Показать изменения" IsChecked="{Binding ShowChanges}"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="Предпросмотр SRT" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <WrapPanel Grid.Row="1" Margin="2,0,2,6"
+                                       Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
+                                <TextBlock Text="{Binding ComparisonLabel}" FontSize="12" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" Foreground="{StaticResource Ink}" />
+                                <TextBlock Text="·" Style="{StaticResource Caption}" Foreground="{StaticResource Subtle}"
+                                           VerticalAlignment="Center" Margin="6,0,6,0" />
+                                <TextBlock Text="{Binding DiffSummary}" Style="{StaticResource Caption}"
+                                           VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Content="Сравнить с последней" Click="LatestComparison_Click"
+                                        Visibility="{Binding HasOlderComparison, Converter={StaticResource VisibleWhenTrue}}"
+                                        MinHeight="22" Padding="8,1" FontSize="11.5" />
+                            </WrapPanel>
                             <TextBox Grid.Row="2" Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True"
-                                     FontFamily="{StaticResource MonoFont}" FontSize="13" Padding="12" TextWrapping="Wrap"
+                                     FontFamily="{StaticResource MonoFont}" FontSize="12.5" Padding="8" TextWrapping="Wrap"
                                      VerticalScrollBarVisibility="Auto" IsUndoEnabled="False"
                                      AutomationProperties.Name="Предпросмотр SRT">
                                 <TextBox.Style>
@@ -399,11 +409,11 @@
                                 </TextBox.Style>
                             </TextBox>
                             <Border Grid.Row="2" Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"
-                                    BorderThickness="1" CornerRadius="14" Padding="2"
+                                    BorderThickness="1" CornerRadius="10" Padding="1"
                                     Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
                                 <RichTextBox x:Name="DiffPreview" IsReadOnly="True" IsUndoEnabled="False"
                                              Background="Transparent" Foreground="{StaticResource Ink}"
-                                             BorderThickness="0" FontFamily="{StaticResource MonoFont}" FontSize="13" Padding="10"
+                                             BorderThickness="0" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Padding="8"
                                              SelectionBrush="{StaticResource Selection}" VerticalScrollBarVisibility="Auto"
                                              HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Изменения SRT"
                                              ContextMenuOpening="DiffPreview_ContextMenuOpening">
@@ -430,10 +440,10 @@
             </TabItem>
         </TabControl>
 
-        <Button x:Name="AudioDisclosure" Grid.Row="2" HorizontalAlignment="Left" Margin="0,10,0,6"
-                MinHeight="30" Padding="14,4" FontSize="13" Content="Показать аудио" Click="ToggleAudioPanel_Click" />
-        <GridSplitter x:Name="AudioSplitter" Grid.Row="2" Visibility="Collapsed" Margin="144,10,0,6"
-                      Height="26" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
+        <Button x:Name="AudioDisclosure" Grid.Row="2" HorizontalAlignment="Left" Margin="0,6,0,4"
+                MinHeight="26" Padding="11,2" FontSize="12.5" Content="Показать аудио" Click="ToggleAudioPanel_Click" />
+        <GridSplitter x:Name="AudioSplitter" Grid.Row="2" Visibility="Collapsed" Margin="128,6,0,4"
+                      Height="20" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
                       ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                       ToolTip="Перетащите, чтобы изменить высоту панели"
                       AutomationProperties.Name="Высота панели аудио">
@@ -478,7 +488,7 @@
         </GridSplitter>
         <local:AudioPanel x:Name="SoundPanel" Grid.Row="3" Visibility="Collapsed" />
 
-        <Grid Grid.Row="4" Margin="4,8,4,0" MinHeight="18">
+        <Grid Grid.Row="4" Margin="2,5,2,0" MinHeight="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

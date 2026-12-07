@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -11,6 +12,11 @@ public partial class AudioPanel : UserControl
     private const double SnapApproachPixels = 9.0;
     private const double SnapBreakawayPixels = 14.0;
     private const double SnapRearmPixels = 12.0;
+
+    private static readonly HashSet<string> SupportedAudioExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".wav", ".mp3", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".flac", ".wma"
+    };
 
     private readonly record struct DragNeighbor(Guid CueId, WaveformMarkerEdge Edge, long OriginalMs);
     private readonly record struct MarkerDragState(
@@ -33,6 +39,7 @@ public partial class AudioPanel : UserControl
     private bool magneticSnapEnabled;
 
     internal event Action? OpenAudioRequested;
+    internal event Action<string>? AudioFileDropped;
     internal event Action<string>? TranscriptionRequested;
     internal event Func<Guid, bool>? MarkerDragStarted;
     internal event Action<Guid, WaveformMarkerEdge, long, Guid?, WaveformMarkerEdge, long, bool, bool>? MarkerDragMoved;
@@ -122,6 +129,42 @@ public partial class AudioPanel : UserControl
     internal void TogglePlaybackFromKeyboard() => TogglePlay(rewindOnPause: true);
 
     private void OpenAudio_Click(object sender, RoutedEventArgs e) => OpenAudioRequested?.Invoke();
+
+    internal static string? FindDroppedAudioPath(IEnumerable<string>? paths)
+    {
+        if (paths is null)
+            return null;
+
+        foreach (string path in paths)
+        {
+            if (SupportedAudioExtensions.Contains(Path.GetExtension(path)) && File.Exists(path))
+                return path;
+        }
+
+        return null;
+    }
+
+    private void AudioPanel_DragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+            return;
+
+        string? path = FindDroppedAudioPath(e.Data.GetData(DataFormats.FileDrop) as string[]);
+        e.Effects = path is not null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void AudioPanel_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+            return;
+
+        string? path = FindDroppedAudioPath(e.Data.GetData(DataFormats.FileDrop) as string[]);
+        e.Handled = true;
+        if (path is not null)
+            AudioFileDropped?.Invoke(path);
+    }
+
     private void Transcribe_Click(object sender, RoutedEventArgs e)
     {
         if (playback.IsReady && playback.FilePath is { } audioPath)

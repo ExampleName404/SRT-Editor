@@ -15,8 +15,8 @@ public partial class MainWindow : Window
 {
     private const string FileFilter = "Субтитры SRT (*.srt)|*.srt|Все файлы (*.*)|*.*";
     private const string AudioFilter = "Аудиофайлы|*.wav;*.mp3;*.ogg;*.oga;*.opus;*.m4a;*.aac;*.flac;*.wma|Все файлы (*.*)|*.*";
-    private const double DefaultAudioPanelHeight = 193;
-    private const double MinimumAudioPanelHeight = 164;
+    private const double DefaultAudioPanelHeight = 172;
+    private const double MinimumAudioPanelHeight = 148;
     private readonly EditorViewModel editor = new(
         new VersionStore(Path.Combine(AppContext.BaseDirectory, "cache", "versions")))
     {
@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         editor.EditRefreshRequested += editRefreshTimer.Start;
         editRefreshTimer.Tick += (_, _) => RefreshPendingEdits();
         SoundPanel.OpenAudioRequested += OpenAudio;
+        SoundPanel.AudioFileDropped += LoadAudioFile;
         SoundPanel.TranscriptionRequested += TranscribeAudio;
         SoundPanel.MarkerDragStarted += StartMarkerDrag;
         SoundPanel.MarkerDragMoved += MoveMarkerDrag;
@@ -66,10 +67,13 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(editor.FilePath) ?? ""
         };
         if (dialog.ShowDialog(this) == true)
-        {
-            SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
-            SoundPanel.Open(dialog.FileName, editor.Rows.Select(row => row.Data));
-        }
+            LoadAudioFile(dialog.FileName);
+    }
+
+    private void LoadAudioFile(string path)
+    {
+        SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
+        SoundPanel.Open(path, editor.Rows.Select(row => row.Data));
     }
 
     private void TranscribeAudio(string audioPath)

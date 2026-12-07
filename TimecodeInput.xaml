@@ -5,9 +5,9 @@
     <UserControl.Resources>
         <Style x:Key="TimeBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
             <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="MinHeight" Value="32" />
-            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="6,2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="IsUndoEnabled" Value="False" />
             <EventSetter Event="GotKeyboardFocus" Handler="TimeBox_GotKeyboardFocus" />
@@ -16,7 +16,7 @@
                     <ControlTemplate TargetType="TextBox">
                         <Border x:Name="Chrome" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"
                                 Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                             <Grid>
                                 <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
@@ -40,32 +40,32 @@
             </Setter>
         </Style>
     </UserControl.Resources>
-    <StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <TextBlock Text="{Binding Label, RelativeSource={RelativeSource AncestorType=local:TimecodeInput}}"
-                   Style="{StaticResource Caption}" Margin="2,0,0,3" />
-        <TextBox x:Name="SingleInput" Width="130" HorizontalAlignment="Left" Tag="00:00:00,000"
+                   Style="{StaticResource Caption}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0" />
+        <TextBox x:Name="SingleInput" Width="122" VerticalAlignment="Center" Tag="00:00:00,000"
                  Text="{Binding Text, RelativeSource={RelativeSource AncestorType=local:TimecodeInput}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                  Style="{StaticResource TimeBox}"
                  AutomationProperties.Name="{Binding Label, RelativeSource={RelativeSource AncestorType=local:TimecodeInput}}"
                  ToolTip="Введите секунды, например 5.250, или время 00:00:05,250" />
-        <StackPanel x:Name="SplitInputs" Orientation="Horizontal" Visibility="Collapsed">
-            <StackPanel Width="46" Margin="0,0,4,0">
-                <TextBlock Text="HH" Style="{StaticResource Caption}" HorizontalAlignment="Right" Margin="0,0,2,2" />
+        <StackPanel x:Name="SplitInputs" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+            <StackPanel Width="46" Margin="0,0,3,0">
+                <TextBlock Text="HH" Style="{StaticResource Caption}" FontSize="10" HorizontalAlignment="Right" Margin="0,0,2,1" />
                 <TextBox x:Name="HoursInput" Tag="00" MaxLength="13" Style="{StaticResource TimeBox}"
                          AutomationProperties.Name="{Binding Label, RelativeSource={RelativeSource AncestorType=local:TimecodeInput}, StringFormat='{}{0}, часы'}" />
             </StackPanel>
-            <StackPanel Width="52" Margin="0,0,4,0">
-                <TextBlock Text="MM" Style="{StaticResource Caption}" HorizontalAlignment="Right" Margin="0,0,2,2" />
+            <StackPanel Width="48" Margin="0,0,3,0">
+                <TextBlock Text="MM" Style="{StaticResource Caption}" FontSize="10" HorizontalAlignment="Right" Margin="0,0,2,1" />
                 <TextBox x:Name="MinutesInput" Tag="00" MaxLength="2" Style="{StaticResource TimeBox}"
                          AutomationProperties.Name="{Binding Label, RelativeSource={RelativeSource AncestorType=local:TimecodeInput}, StringFormat='{}{0}, минуты'}" />
             </StackPanel>
-            <StackPanel Width="52" Margin="0,0,4,0">
-                <TextBlock Text="SS" Style="{StaticResource Caption}" HorizontalAlignment="Right" Margin="0,0,2,2" />
+            <StackPanel Width="48" Margin="0,0,3,0">
+                <TextBlock Text="SS" Style="{StaticResource Caption}" FontSize="10" HorizontalAlignment="Right" Margin="0,0,2,1" />
                 <TextBox x:Name="SecondsInput" Tag="00" MaxLength="2" Style="{StaticResource TimeBox}"
                          AutomationProperties.Name="{Binding Label, RelativeSource={RelativeSource AncestorType=local:TimecodeInput}, StringFormat='{}{0}, секунды'}" />
             </StackPanel>
-            <StackPanel Width="50">
-                <TextBlock Text="MS" Style="{StaticResource Caption}" HorizontalAlignment="Right" Margin="0,0,2,2" />
+            <StackPanel Width="54">
+                <TextBlock Text="MS" Style="{StaticResource Caption}" FontSize="10" HorizontalAlignment="Right" Margin="0,0,2,1" />
                 <TextBox x:Name="MillisecondsInput" Tag="000" MaxLength="3" Style="{StaticResource TimeBox}"
                          AutomationProperties.Name="{Binding Label, RelativeSource={RelativeSource AncestorType=local:TimecodeInput}, StringFormat='{}{0}, миллисекунды'}" />
             </StackPanel>
