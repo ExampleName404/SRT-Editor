@@ -40,10 +40,12 @@
                             <TextBox x:Name="ModelFolder" IsReadOnly="True" TextWrapping="Wrap"
                                      FontFamily="{StaticResource MonoFont}" FontSize="12.5"
                                      AutomationProperties.Name="Папка моделей Whisper" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,12">
-                                <Button Content="Выбрать папку…" Click="ChooseModelFolder_Click" Margin="0,0,8,0" />
-                                <Button x:Name="DefaultModelFolder" Content="Папка по умолчанию" Click="DefaultModelFolder_Click" />
-                            </StackPanel>
+                            <WrapPanel Margin="0,8,0,12">
+                                <Button Content="Выбрать папку…" Click="ChooseModelFolder_Click" Margin="0,0,8,4" />
+                                <Button x:Name="DefaultModelFolder" Content="Папка по умолчанию" Click="DefaultModelFolder_Click" Margin="0,0,8,4" />
+                                <Button x:Name="OpenModelFolderButton" Content="Открыть папку" Click="OpenModelFolder_Click" Margin="0,0,0,4"
+                                        ToolTip="Открыть папку моделей Whisper в Проводнике" />
+                            </WrapPanel>
                             <ItemsControl x:Name="ModelList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -77,15 +79,37 @@
                 <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
                         BorderThickness="1" CornerRadius="18" Padding="16,14">
                     <StackPanel>
-                        <TextBlock Text="Локальная история" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
-                        <TextBlock Text="Версии хранятся в папке рядом с редактором." Style="{StaticResource Caption}"
-                                   TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <DockPanel Margin="0,0,0,6">
+                            <Button x:Name="OpenDataFolderButton" DockPanel.Dock="Right" Content="Локальные файлы"
+                                    Style="{StaticResource PrimaryButton}" Click="OpenDataFolder_Click"
+                                    Padding="12,5" Margin="10,0,0,0" VerticalAlignment="Center"
+                                    ToolTip="Открыть локальную папку данных приложения в Проводнике (AppData\Local\SRT Editor)"
+                                    AutomationProperties.Name="Посмотреть локальные файлы" />
+                            <StackPanel>
+                                <TextBlock Text="Локальные файлы и кэш" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Настройки, история версий, модели Whisper и журнал сбоев хранятся в AppData, не рядом с программой."
+                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </DockPanel>
                         <TextBox x:Name="CacheFolder" IsReadOnly="True" TextWrapping="Wrap"
-                                 FontFamily="{StaticResource MonoFont}" FontSize="12.5"
-                                 AutomationProperties.Name="Папка локальных версий" />
-                        <TextBlock x:Name="CacheStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,8,0,0" />
-                        <Button Content="Очистить историю…" Click="Clear_Click" Style="{StaticResource DestructiveButton}"
-                                HorizontalAlignment="Left" Margin="0,8,0,0" />
+                                 FontFamily="{StaticResource MonoFont}" FontSize="12.5" Margin="0,4,0,0"
+                                 AutomationProperties.Name="Папка локальных файлов приложения" />
+                        <TextBlock x:Name="StorageSummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,8,0,0" />
+                        <TextBlock x:Name="CacheStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,4,0,0" />
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button x:Name="ClearHistoryButton" Content="Очистить историю…" Click="Clear_Click"
+                                    Style="{StaticResource DestructiveButton}" Margin="0,0,8,6"
+                                    ToolTip="Удалить все сохранённые снимки версий SRT" />
+                            <Button x:Name="ClearModelsButton" Content="Очистить модели…" Click="ClearModels_Click"
+                                    Style="{StaticResource DestructiveButton}" Margin="0,0,8,6"
+                                    ToolTip="Удалить скачанные модели Whisper и незавершённые загрузки" />
+                            <Button x:Name="ResetSettingsButton" Content="Сбросить настройки…" Click="ResetSettings_Click"
+                                    Style="{StaticResource DestructiveButton}" Margin="0,0,8,6"
+                                    ToolTip="Удалить settings.json и вернуть параметры редактора к исходным значениям" />
+                            <Button x:Name="ClearAllDataButton" Content="Очистить всё…" Click="ClearAllData_Click"
+                                    Style="{StaticResource DestructiveButton}" Margin="0,0,0,6"
+                                    ToolTip="Удалить историю, скачанные модели, настройки, журнал сбоев и временные аудиофайлы" />
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

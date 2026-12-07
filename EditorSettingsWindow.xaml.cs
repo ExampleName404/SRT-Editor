@@ -30,11 +30,12 @@ public partial class EditorSettingsWindow : Window
         LiquidGlassWindow.Apply(this);
         TimeInputMode.SelectedIndex = editor.SplitTimeInput ? 1 : 0;
         TimeInputMode.SelectionChanged += TimeInputMode_SelectionChanged;
-        CacheFolder.Text = editor.CachePath;
+        CacheFolder.Text = AppPaths.DataDirectory;
         ModelSelection.ItemsSource = WhisperModel.Catalog;
         ModelSelection.SelectedItem = WhisperModel.Selected;
         ModelSelection.SelectionChanged += ModelSelection_SelectionChanged;
         RefreshModelRows();
+        RefreshStorageSummary();
         var assembly = typeof(App).Assembly;
         string? version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? assembly.GetName().Version?.ToString(3);
@@ -50,6 +51,7 @@ public partial class EditorSettingsWindow : Window
         {
             EditorPreferences.SaveWhisperModelId(model.Id);
             ModelStatus.Text = $"Выбрана модель Whisper {model.Name}.";
+            RefreshStorageSummary();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -65,13 +67,41 @@ public partial class EditorSettingsWindow : Window
         var dialog = new OpenFolderDialog
         {
             Title = "Выбрать папку для моделей Whisper",
-            InitialDirectory = Directory.Exists(ModelFolder.Text) ? ModelFolder.Text : AppContext.BaseDirectory
+            InitialDirectory = Directory.Exists(ModelFolder.Text) ? ModelFolder.Text : AppPaths.DataDirectory
         };
         if (dialog.ShowDialog(this) == true)
             SaveModelFolder(dialog.FolderName);
     }
 
     private void DefaultModelFolder_Click(object sender, RoutedEventArgs e) => SaveModelFolder(null);
+
+    private void OpenModelFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (TryOpenFolderInExplorer(WhisperModel.DirectoryPath, "папку моделей", out string? error))
+            ModelStatus.Text = error;
+    }
+
+    private void OpenDataFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (TryOpenFolderInExplorer(AppPaths.DataDirectory, "папку локальных файлов", out string? error))
+            CacheStatus.Text = error;
+    }
+
+    private static bool TryOpenFolderInExplorer(string path, string description, out string error)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            using var explorer = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            error = "";
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            error = $"Не удалось открыть {description}. {exception.Message}";
+            return true;
+        }
+    }
 
     private void SaveModelFolder(string? path)
     {
@@ -80,6 +110,7 @@ public partial class EditorSettingsWindow : Window
             EditorPreferences.SaveWhisperModelDirectory(path);
             ModelStatus.Text = "Папка моделей изменена.";
             RefreshModelRows();
+            RefreshStorageSummary();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -94,6 +125,16 @@ public partial class EditorSettingsWindow : Window
         DefaultModelFolder.IsEnabled = !string.Equals(Path.TrimEndingDirectorySeparator(folder),
             Path.TrimEndingDirectorySeparator(WhisperModel.DefaultDirectory), StringComparison.OrdinalIgnoreCase);
         ModelList.ItemsSource = WhisperModel.Catalog.Select(model => new ModelRow(model, WhisperModel.IsInstalled(model, folder))).ToArray();
+    }
+
+    private void RefreshStorageSummary()
+    {
+        var summary = AppPaths.ReadSummary(WhisperModel.DirectoryPath);
+        string settingsState = summary.HasSettings ? "сохранены" : "по умолчанию";
+        StorageSummaryText.Text =
+            $"История: {summary.VersionCount} ({AppPaths.FormatBytes(summary.VersionsBytes)}) · " +
+            $"Модели: {summary.ModelCount} ({AppPaths.FormatBytes(summary.ModelsBytes)}) · " +
+            $"Настройки: {settingsState} · Временные и логи: {AppPaths.FormatBytes(summary.LogsAndTempBytes)}";
     }
 
     private async void ModelAction_Click(object sender, RoutedEventArgs e)
@@ -114,6 +155,8 @@ public partial class EditorSettingsWindow : Window
         using var operation = new CancellationTokenSource();
         modelOperation = operation;
         ModelOptions.IsEnabled = false;
+        ClearModelsButton.IsEnabled = false;
+        ClearAllDataButton.IsEnabled = false;
         ModelProgress.Visibility = Visibility.Visible;
         ModelProgressBar.Value = 0;
         ModelProgressBar.IsIndeterminate = true;
@@ -163,7 +206,10 @@ public partial class EditorSettingsWindow : Window
             modelOperation = null;
             ModelProgress.Visibility = Visibility.Collapsed;
             ModelOptions.IsEnabled = true;
+            ClearModelsButton.IsEnabled = true;
+            ClearAllDataButton.IsEnabled = true;
             RefreshModelRows();
+            RefreshStorageSummary();
         }
 
         if (closeAfterModelOperation)
@@ -203,6 +249,7 @@ public partial class EditorSettingsWindow : Window
         {
             EditorPreferences.SaveSplitTimeInput(editor.SplitTimeInput);
             TimeInputStatus.Visibility = Visibility.Collapsed;
+            RefreshStorageSummary();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -233,14 +280,140 @@ public partial class EditorSettingsWindow : Window
         if (confirmation != MessageBoxResult.Yes)
             return;
 
+        ClearHistoryCore();
+    }
+
+    private void ClearModels_Click(object sender, RoutedEventArgs e)
+    {
+        if (modelOperation is not null)
+            return;
+
+        string folder = WhisperModel.DirectoryPath;
+        var confirmation = MessageBox.Show(this,
+            $"Удалить скачанные модели Whisper из папки:\n{folder}?",
+            "Очистка моделей Whisper", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        ClearModelsCore();
+    }
+
+    private void ResetSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var confirmation = MessageBox.Show(this,
+            "Удалить файл settings.json и вернуть параметры редактора к исходным значениям?",
+            "Сброс настроек", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        ResetSettingsCore();
+    }
+
+    private void ClearAllData_Click(object sender, RoutedEventArgs e)
+    {
+        if (modelOperation is not null)
+            return;
+
+        var confirmation = MessageBox.Show(this,
+            "Удалить историю версий, скачанные модели Whisper, настройки (settings.json), журнал сбоев и временные аудиофайлы?",
+            "Полная очистка кэша", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        ClearAllDataCore();
+    }
+
+    internal int ClearHistoryCore()
+    {
         try
         {
             int count = editor.ClearVersions();
             CacheStatus.Text = $"Удалено версий: {count}.";
+            RefreshStorageSummary();
+            return count;
         }
         catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
         {
             CacheStatus.Text = $"Не удалось очистить всю историю. {exception.Message}";
+            RefreshStorageSummary();
+            return 0;
+        }
+    }
+
+    internal int ClearModelsCore()
+    {
+        try
+        {
+            int count = AppPaths.ClearDownloadedModels(WhisperModel.DirectoryPath);
+            ModelStatus.Text = count > 0 ? $"Удалено моделей Whisper: {count}." : "Скачанные модели не найдены.";
+            CacheStatus.Text = count > 0 ? $"Удалено моделей Whisper: {count}." : "Скачанные модели отсутствуют.";
+            RefreshModelRows();
+            RefreshStorageSummary();
+            return count;
+        }
+        catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
+        {
+            CacheStatus.Text = $"Не удалось удалить все модели. {exception.Message}";
+            RefreshModelRows();
+            RefreshStorageSummary();
+            return 0;
+        }
+    }
+
+    private void ResetPreferencesUi()
+    {
+        editor.SplitTimeInput = false;
+        TimeInputMode.SelectionChanged -= TimeInputMode_SelectionChanged;
+        TimeInputMode.SelectedIndex = 0;
+        TimeInputMode.SelectionChanged += TimeInputMode_SelectionChanged;
+        TimeInputStatus.Visibility = Visibility.Collapsed;
+
+        ModelSelection.SelectionChanged -= ModelSelection_SelectionChanged;
+        ModelSelection.SelectedItem = WhisperModel.Selected;
+        ModelSelection.SelectionChanged += ModelSelection_SelectionChanged;
+        ModelStatus.Text = "";
+        RefreshModelRows();
+    }
+
+    internal bool ResetSettingsCore()
+    {
+        try
+        {
+            bool deleted = EditorPreferences.Reset();
+            ResetPreferencesUi();
+            CacheStatus.Text = deleted ? "Настройки сброшены к исходным." : "Файл настроек уже отсутствует.";
+            RefreshStorageSummary();
+            return deleted;
+        }
+        catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
+        {
+            CacheStatus.Text = $"Не удалось сбросить настройки. {exception.Message}";
+            RefreshStorageSummary();
+            return false;
+        }
+    }
+
+    internal void ClearAllDataCore()
+    {
+        try
+        {
+            int versions = editor.ClearVersions();
+            int models = AppPaths.ClearDownloadedModels(WhisperModel.DirectoryPath);
+            bool settingsDeleted = EditorPreferences.Reset();
+            bool crashCleared = AppPaths.ClearCrashLog();
+            int tempAudio = AppPaths.ClearTempAudio();
+
+            ResetPreferencesUi();
+            CacheStatus.Text =
+                $"Очищено: версий {versions}, моделей {models}, временных файлов {tempAudio}" +
+                $"{(settingsDeleted ? ", настройки сброшены" : "")}{(crashCleared ? ", лог сбоев удалён" : "")}.";
+            RefreshStorageSummary();
+        }
+        catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
+        {
+            CacheStatus.Text = $"Не удалось полностью очистить локальные файлы. {exception.Message}";
+            RefreshModelRows();
+            RefreshStorageSummary();
         }
     }
 }

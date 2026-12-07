@@ -84,7 +84,7 @@ internal sealed class OggPcmBuffer : IDisposable
             ObjectDisposedException.ThrowIf(closed, this);
             format = waveFormat;
             Volatile.Write(ref length, checked(frames * waveFormat.BlockAlign));
-            string directory = Path.Combine(Path.GetTempPath(), "SrtEditor", "audio");
+            string directory = AppPaths.TempAudioDirectory;
             Directory.CreateDirectory(directory);
             pcm = new FileStream(Path.Combine(directory, $"{Guid.NewGuid():N}.pcm"), FileMode.CreateNew,
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose | FileOptions.RandomAccess);

@@ -48,7 +48,7 @@ internal static class WhisperModel
         }
     }
 
-    public static string DefaultDirectory => Path.Combine(AppContext.BaseDirectory, "cache", "models");
+    public static string DefaultDirectory => AppPaths.DefaultModelsDirectory;
 
     public static string DirectoryPath
     {

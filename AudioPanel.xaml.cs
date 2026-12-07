@@ -74,6 +74,8 @@ public partial class AudioPanel : UserControl
         }
     }
 
+    internal void RefreshPreferences() => IsMagneticSnapEnabled = EditorPreferences.ReadMagneticSnap();
+
     internal bool CanTogglePlayback => playback.IsReady;
     internal long OffsetMilliseconds => offsetMilliseconds;
     internal long CapturePositionMilliseconds() => playback.CapturePositionMilliseconds();

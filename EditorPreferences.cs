@@ -6,7 +6,7 @@ namespace SrtEditor;
 
 internal static class EditorPreferences
 {
-    private static string SettingsPath => Path.Combine(AppContext.BaseDirectory, "cache", "settings.json");
+    private static string SettingsPath => AppPaths.SettingsPath;
     private static readonly object WriteGate = new();
 
     public static bool ReadSplitTimeInput()
@@ -36,6 +36,19 @@ internal static class EditorPreferences
             else
                 settings["whisperModelDirectory"] = directory;
         });
+
+    public static bool Reset()
+    {
+        lock (WriteGate)
+        {
+            string path = SettingsPath;
+            if (!File.Exists(path))
+                return false;
+
+            File.Delete(path);
+            return true;
+        }
+    }
 
     private static string? ReadString(string key) =>
         ReadSettings()[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

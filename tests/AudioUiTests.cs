@@ -32,6 +32,7 @@ internal static class AudioUiTests
             CancelEmptyPositionClearsError(panel, source);
             SplitTimecodeBlocksSpace(source);
             SecondaryWindowsLoad();
+            AppDataPathsAndSettingsCleanup();
             ThemeIsSelfContainedWithoutFluent(window);
             DisabledButtonsDimEntireControl(window);
             NonInteractiveTabContentUsesDefaultCursor(window);
@@ -125,6 +126,121 @@ internal static class AudioUiTests
 
         foreach (var dialog in dialogs)
             dialog.Close();
+    }
+
+    private static void AppDataPathsAndSettingsCleanup()
+    {
+        string expectedDefault = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "SRT Editor");
+        Check.True(string.Equals(AppPaths.DefaultDataDirectory, expectedDefault, StringComparison.OrdinalIgnoreCase),
+            "Default data directory resolves to LocalApplicationData\\SRT Editor rather than executable folder.");
+
+        string tempRoot = Directory.CreateTempSubdirectory("SrtEditor-storage-check-").FullName;
+        string legacyCache = Path.Combine(tempRoot, "legacy-cache");
+        string appDataTarget = Path.Combine(tempRoot, "appdata");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(legacyCache, "versions"));
+            Directory.CreateDirectory(Path.Combine(legacyCache, "models"));
+            File.WriteAllText(Path.Combine(legacyCache, "settings.json"), "{\"splitTimeInput\":true}");
+            File.WriteAllText(Path.Combine(legacyCache, "crash.log"), "sample crash");
+            File.WriteAllText(Path.Combine(legacyCache, "versions", "sample.srt-version.json"), "{}");
+            File.WriteAllText(Path.Combine(legacyCache, "models", "ggml-base.bin"), "model-bytes");
+
+            AppPaths.MigrateLegacyCacheIfNeeded(legacyCache, appDataTarget);
+
+            Check.True(File.Exists(Path.Combine(appDataTarget, "settings.json")) &&
+                       File.Exists(Path.Combine(appDataTarget, "crash.log")) &&
+                       File.Exists(Path.Combine(appDataTarget, "versions", "sample.srt-version.json")) &&
+                       File.Exists(Path.Combine(appDataTarget, "models", "ggml-base.bin")) &&
+                       !Directory.Exists(legacyCache),
+                "Legacy cache files migrate to AppData cleanly and remove the empty cache folder.");
+
+            string previousOverride = AppPaths.DataDirectory;
+            AppPaths.SetDataDirectoryForTests(appDataTarget);
+            try
+            {
+                EditorPreferences.SaveSplitTimeInput(true);
+                EditorPreferences.SaveMagneticSnap(true);
+                EditorPreferences.SaveWhisperModelId("small");
+                Directory.CreateDirectory(WhisperModel.DefaultDirectory);
+                File.WriteAllText(Path.Combine(WhisperModel.DefaultDirectory, "unrelated.bin"), "keep");
+                File.WriteAllText(Path.Combine(WhisperModel.DefaultDirectory, "pending.download"), "tmp");
+
+                var versionStore = new VersionStore(AppPaths.VersionsDirectory);
+                var editor = new EditorViewModel(versionStore)
+                {
+                    SplitTimeInput = EditorPreferences.ReadSplitTimeInput()
+                };
+                var settings = new EditorSettingsWindow(editor);
+                try
+                {
+                    var content = (FrameworkElement)settings.Content;
+                    content.Measure(new Size(640, 760));
+                    content.Arrange(new Rect(0, 0, 640, 760));
+                    content.UpdateLayout();
+
+                    var cacheFolder = (TextBox)settings.FindName("CacheFolder");
+                    var openDataButton = (Button)settings.FindName("OpenDataFolderButton");
+                    var openModelsButton = (Button)settings.FindName("OpenModelFolderButton");
+                    var clearHistory = (Button)settings.FindName("ClearHistoryButton");
+                    var clearModels = (Button)settings.FindName("ClearModelsButton");
+                    var resetSettings = (Button)settings.FindName("ResetSettingsButton");
+                    var clearAll = (Button)settings.FindName("ClearAllDataButton");
+
+                    Check.True(cacheFolder.Text == appDataTarget &&
+                               openDataButton is not null && openModelsButton is not null &&
+                               clearHistory is not null && clearModels is not null &&
+                               resetSettings is not null && clearAll is not null,
+                        "Settings window exposes AppData folder path, local files button, and separate cleanup buttons.");
+
+                    Check.True(settings.ClearHistoryCore() == 1 &&
+                               !File.Exists(Path.Combine(appDataTarget, "versions", "sample.srt-version.json")) &&
+                               File.Exists(Path.Combine(WhisperModel.DefaultDirectory, "ggml-base.bin")),
+                        "Clearing history deletes only version snapshots.");
+
+                    Check.True(settings.ClearModelsCore() == 1 &&
+                               !File.Exists(Path.Combine(WhisperModel.DefaultDirectory, "ggml-base.bin")) &&
+                               !File.Exists(Path.Combine(WhisperModel.DefaultDirectory, "pending.download")) &&
+                               File.Exists(Path.Combine(WhisperModel.DefaultDirectory, "unrelated.bin")) &&
+                               File.Exists(AppPaths.SettingsPath),
+                        "Clearing models deletes known catalog models and partial downloads without touching settings or unrelated files.");
+
+                    Check.True(settings.ResetSettingsCore() &&
+                               !File.Exists(AppPaths.SettingsPath) &&
+                               !editor.SplitTimeInput &&
+                               !EditorPreferences.ReadMagneticSnap() &&
+                               WhisperModel.Selected.Id == "base",
+                        "Resetting settings removes settings.json and restores default editor preferences.");
+
+                    File.WriteAllText(Path.Combine(appDataTarget, "versions", "extra.srt-version.json"), "{}");
+                    File.WriteAllText(Path.Combine(WhisperModel.DefaultDirectory, "ggml-tiny.bin"), "tiny");
+                    File.WriteAllText(AppPaths.CrashLogPath, "crash");
+                    EditorPreferences.SaveSplitTimeInput(true);
+                    settings.ClearAllDataCore();
+                    Check.True(!File.Exists(Path.Combine(appDataTarget, "versions", "extra.srt-version.json")) &&
+                               !File.Exists(Path.Combine(WhisperModel.DefaultDirectory, "ggml-tiny.bin")) &&
+                               !File.Exists(AppPaths.SettingsPath) &&
+                               !File.Exists(AppPaths.CrashLogPath),
+                        "ClearAllDataCore removes history, models, settings, and crash log together.");
+                }
+                finally
+                {
+                    settings.Close();
+                }
+            }
+            finally
+            {
+                AppPaths.SetDataDirectoryForTests(previousOverride);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static void ThemeIsSelfContainedWithoutFluent(MainWindow window)

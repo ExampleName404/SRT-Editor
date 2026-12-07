@@ -29,7 +29,7 @@ public partial class App : Application
 
     private static string WriteCrashLog(object? exceptionObject, string source)
     {
-        string logPath = Path.Combine(AppContext.BaseDirectory, "cache", "crash.log");
+        string logPath = AppPaths.CrashLogPath;
         try
         {
             string? directory = Path.GetDirectoryName(logPath);

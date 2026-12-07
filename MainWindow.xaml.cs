@@ -18,7 +18,7 @@ public partial class MainWindow : Window
     private const double DefaultAudioPanelHeight = 176;
     private const double MinimumAudioPanelHeight = 154;
     private readonly EditorViewModel editor = new(
-        new VersionStore(Path.Combine(AppContext.BaseDirectory, "cache", "versions")))
+        new VersionStore(AppPaths.VersionsDirectory))
     {
         SplitTimeInput = EditorPreferences.ReadSplitTimeInput()
     };
@@ -147,8 +147,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e) =>
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
         new EditorSettingsWindow(editor) { Owner = this }.ShowDialog();
+        SoundPanel.RefreshPreferences();
+    }
 
     private void Editor_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
