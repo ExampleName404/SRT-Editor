@@ -110,10 +110,40 @@ internal static class AudioUiTests
             content.UpdateLayout();
         }
 
+        var settingsTabs = (TabControl)settings.FindName("SettingsTabs");
+        var editorTab = (TabItem)settings.FindName("EditorTab");
+        var filesTab = (TabItem)settings.FindName("FilesTab");
+        var interfaceTab = (TabItem)settings.FindName("InterfaceTab");
+        Check.True(settingsTabs.Items.Count == 3 &&
+                   settingsTabs.SelectedItem == editorTab &&
+                   editorTab.Cursor is null && filesTab.Cursor is null && interfaceTab.Cursor is null,
+            "Settings window organizes preferences into 3 tabs without setting Cursor=Hand on TabItem roots.");
+
+        var settingsContent = (FrameworkElement)settings.Content;
+        settingsTabs.SelectedItem = interfaceTab;
+        settingsContent.Measure(new Size(820, 760));
+        settingsContent.Arrange(new Rect(0, 0, 820, 760));
+        settingsContent.UpdateLayout();
+
+        var themeSelect = (ComboBox)settings.FindName("ThemeSelection");
+        var langSelect = (ComboBox)transcription.FindName("LanguageSelector");
         var timeMode = (ComboBox)settings.FindName("TimeInputMode");
         var modelSelect = (ComboBox)settings.FindName("ModelSelection");
-        var langSelect = (ComboBox)transcription.FindName("LanguageSelector");
-        foreach (var combo in new[] { timeMode, modelSelect, langSelect })
+
+        settingsTabs.SelectedItem = filesTab;
+        settingsContent.Measure(new Size(820, 760));
+        settingsContent.Arrange(new Rect(0, 0, 820, 760));
+        settingsContent.UpdateLayout();
+        var cacheFolder = (TextBox)settings.FindName("CacheFolder");
+        Check.True(QueryCursor(cacheFolder) is null,
+            "Non-interactive areas inside Settings FilesTab keep the default arrow cursor.");
+
+        settingsTabs.SelectedItem = editorTab;
+        settingsContent.Measure(new Size(820, 760));
+        settingsContent.Arrange(new Rect(0, 0, 820, 760));
+        settingsContent.UpdateLayout();
+
+        foreach (var combo in new[] { timeMode, modelSelect, themeSelect, langSelect })
         {
             var toggle = combo.Template.FindName("ToggleButton", combo) as System.Windows.Controls.Primitives.ToggleButton;
             Check.True(toggle is not null && toggle.Template.FindName("DropBadge", toggle) is Border,

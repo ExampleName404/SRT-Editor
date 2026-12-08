@@ -177,15 +177,15 @@ internal static class PersistenceTests
                 versions2.Close();
             }
 
+            double settingsW = Math.Round(Math.Clamp(work.Width - 140, 580, 760), 1);
+            double settingsH = Math.Round(Math.Clamp(work.Height - 140, 460, 660), 1);
             var settings1 = new EditorSettingsWindow(new EditorViewModel(new VersionStore(AppPaths.VersionsDirectory)))
             {
                 Left = safeLeft + 20,
-                Top = safeTop + 20
+                Top = safeTop + 20,
+                Width = settingsW,
+                Height = settingsH
             };
-            var settingsContent = (FrameworkElement)settings1.Content;
-            settingsContent.Measure(new Size(640, 760));
-            settingsContent.Arrange(new Rect(0, 0, 640, 620));
-            settingsContent.UpdateLayout();
             settings1.Close();
             var settings2 = new EditorSettingsWindow(new EditorViewModel(new VersionStore(AppPaths.VersionsDirectory)));
             try
@@ -193,8 +193,9 @@ internal static class PersistenceTests
                 Check.True(settings2.WindowStartupLocation == WindowStartupLocation.Manual &&
                            Math.Abs(settings2.Left - (safeLeft + 20)) < 0.2 &&
                            Math.Abs(settings2.Top - (safeTop + 20)) < 0.2 &&
-                           Math.Abs(settings2.Width - 640) < 0.2,
-                    "EditorSettingsWindow restores position while keeping fixed width.");
+                           Math.Abs(settings2.Width - settingsW) < 0.2 &&
+                           Math.Abs(settings2.Height - settingsH) < 0.2,
+                    "EditorSettingsWindow restores saved position and resizable dimensions.");
             }
             finally
             {

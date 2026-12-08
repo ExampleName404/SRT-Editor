@@ -31,7 +31,7 @@ public partial class EditorSettingsWindow : Window
         this.editor = editor;
         InitializeComponent();
         LiquidGlassWindow.Apply(this);
-        WindowPlacement.Attach(this, WindowPlacement.SettingsKey, allowResize: false, shouldSave: () => !settingsWereReset);
+        WindowPlacement.Attach(this, WindowPlacement.SettingsKey, allowResize: true, shouldSave: () => !settingsWereReset);
         TimeInputMode.SelectedIndex = editor.SplitTimeInput ? 1 : 0;
         TimeInputMode.SelectionChanged += TimeInputMode_SelectionChanged;
         CacheFolder.Text = AppPaths.DataDirectory;
@@ -44,6 +44,15 @@ public partial class EditorSettingsWindow : Window
         string? version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? assembly.GetName().Version?.ToString(3);
         ReleaseVersion.Text = $"Версия {version}";
+    }
+
+    private void SettingsTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != SettingsTabs)
+            return;
+
+        if (IsLoaded && IsVisible && SettingsTabs.SelectedContent is UIElement activeContent)
+            LiquidGlassWindow.AnimateReveal(activeContent, offsetY: 8, durationMs: 180, startOpacity: 0.45);
     }
 
     private void ModelSelection_SelectionChanged(object sender, SelectionChangedEventArgs e)
