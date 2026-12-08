@@ -10,6 +10,7 @@ internal static class Program
     {
         string testDataDirectory = Directory.CreateTempSubdirectory("SrtEditor-appdata-test-").FullName;
         AppPaths.SetDataDirectoryForTests(testDataDirectory);
+        AppUpdater.DisableAutomaticChecksForTests = true;
 
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
@@ -27,7 +28,8 @@ internal static class Program
             ("Voiceover documents and tabs", VoiceoverDocumentTests.Run),
             ("Whisper model cache", WhisperModelTests.Run),
             ("Window, layout, volume and file persistence", PersistenceTests.Run),
-            ("Themes and live interface switching", ThemeTests.Run)
+            ("Themes and live interface switching", ThemeTests.Run),
+            ("GitHub auto-updater", AppUpdaterTests.Run)
         ];
         int failed = 0;
         try

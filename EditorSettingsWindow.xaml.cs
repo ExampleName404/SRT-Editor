@@ -59,11 +59,15 @@ public partial class EditorSettingsWindow : Window
     private readonly DispatcherTimer glassSaveTimer;
     private readonly DispatcherTimer easterEggTypewriterTimer;
     private CancellationTokenSource? modelOperation;
+    private CancellationTokenSource? updateOperation;
     private bool closeAfterModelOperation;
+    private bool closeAfterUpdateOperation;
     private bool settingsWereReset;
     private bool suppressCustomControls;
     private bool suppressGlassSlider;
+    private bool suppressUpdateStartupToggle;
     private bool glassTransparencyDirty;
+    private UpdateReleaseInfo? latestAvailableUpdate;
     private string appVersion = "";
     private int authorClickCount;
     private int easterEggTakeIndex;
@@ -81,6 +85,7 @@ public partial class EditorSettingsWindow : Window
     private int easterEggTypedLength;
 
     internal bool SettingsWereReset => settingsWereReset;
+    internal StagedAppUpdate? PendingUpdateToInstall { get; private set; }
 
     private sealed record ModelRow(WhisperModelInfo Model, bool Installed)
     {
@@ -142,6 +147,9 @@ public partial class EditorSettingsWindow : Window
             ?? assembly.GetName().Version?.ToString(3)
             ?? "1.1";
         ReleaseVersion.Text = $"Версия {appVersion}";
+        suppressUpdateStartupToggle = true;
+        CheckUpdatesOnStartupCheckBox.IsChecked = EditorPreferences.ReadCheckUpdatesOnStartup();
+        suppressUpdateStartupToggle = false;
         PopulateAboutTab();
         LocationChanged += (_, _) =>
         {
@@ -866,7 +874,7 @@ public partial class EditorSettingsWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (modelOperation is null)
+        if (modelOperation is null && updateOperation is null)
         {
             easterEggTypewriterTimer.Stop();
             StopLogoSpinLoop();
@@ -876,8 +884,16 @@ public partial class EditorSettingsWindow : Window
         }
 
         e.Cancel = true;
-        closeAfterModelOperation = true;
-        CancelModelWork();
+        if (modelOperation is not null)
+        {
+            closeAfterModelOperation = true;
+            CancelModelWork();
+        }
+        if (updateOperation is not null)
+        {
+            closeAfterUpdateOperation = true;
+            CancelUpdateWork();
+        }
     }
 
     protected override void OnClosed(EventArgs e)
@@ -885,6 +901,7 @@ public partial class EditorSettingsWindow : Window
         easterEggTypewriterTimer.Stop();
         StopLogoSpinLoop();
         AbortActiveFlyingLogo();
+        updateOperation?.Cancel();
         base.OnClosed(e);
     }
 
@@ -1543,6 +1560,204 @@ public partial class EditorSettingsWindow : Window
 
     private void ToggleLicenses_Click(object sender, RoutedEventArgs e) => ToggleLicensesCore();
 
+    private void CheckUpdatesOnStartup_Changed(object sender, RoutedEventArgs e)
+    {
+        if (suppressUpdateStartupToggle)
+            return;
+
+        bool enabled = CheckUpdatesOnStartupCheckBox.IsChecked == true;
+        try
+        {
+            EditorPreferences.SaveCheckUpdatesOnStartup(enabled);
+            settingsWereReset = false;
+            RefreshStorageSummary();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            UpdateStatusText.Text = $"Не удалось сохранить настройку автопроверки. {exception.Message}";
+        }
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (updateOperation is not null)
+            return;
+
+        using var operation = new CancellationTokenSource();
+        updateOperation = operation;
+        CheckUpdatesButton.IsEnabled = false;
+        InstallUpdateButton.Visibility = Visibility.Collapsed;
+        OpenReleasePageButton.Visibility = Visibility.Collapsed;
+        UpdateNotesText.Visibility = Visibility.Collapsed;
+        UpdateProgressPanel.Visibility = Visibility.Visible;
+        UpdateProgressBar.IsIndeterminate = true;
+        UpdateProgressBar.Value = 0;
+        CancelUpdateButton.IsEnabled = true;
+        UpdateStatusText.Text = "Проверка последнего релиза на GitHub…";
+
+        try
+        {
+            UpdateCheckResult result = await AppUpdater.CheckForUpdatesAsync(isManual: true, operation.Token);
+            ApplyUpdateCheckResultCore(result);
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            UpdateStatusText.Text = "Проверка обновлений отменена.";
+        }
+        catch (Exception exception)
+        {
+            UpdateStatusText.Text = $"Не удалось проверить обновления. {exception.Message}";
+            OpenReleasePageButton.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            if (operation.IsCancellationRequested)
+                await Dispatcher.Yield();
+
+            updateOperation = null;
+            UpdateProgressPanel.Visibility = Visibility.Collapsed;
+            CheckUpdatesButton.IsEnabled = true;
+        }
+
+        if (closeAfterUpdateOperation && modelOperation is null)
+            Close();
+    }
+
+    private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (updateOperation is not null || latestAvailableUpdate is not { } release)
+            return;
+
+        if (!AppUpdater.CanSelfUpdate(Environment.ProcessPath, out string? selfUpdateError))
+        {
+            UpdateStatusText.Text = selfUpdateError ?? "Автозамена EXE сейчас недоступна. Откройте страницу релиза вручную.";
+            OpenReleasePageButton.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(release.AssetDownloadUrl))
+        {
+            UpdateStatusText.Text = "В релизе на GitHub не найден файл SrtEditor.exe. Скачайте обновление со страницы релиза.";
+            OpenReleasePageButton.Visibility = Visibility.Visible;
+            return;
+        }
+
+        using var operation = new CancellationTokenSource();
+        updateOperation = operation;
+        bool shouldCloseToApply = false;
+        CheckUpdatesButton.IsEnabled = false;
+        InstallUpdateButton.IsEnabled = false;
+        UpdateProgressPanel.Visibility = Visibility.Visible;
+        UpdateProgressBar.IsIndeterminate = true;
+        UpdateProgressBar.Value = 0;
+        CancelUpdateButton.IsEnabled = true;
+        UpdateStatusText.Text = $"Подготовка к загрузке SrtEditor v{release.Version}…";
+
+        var progress = new Progress<UpdateDownloadProgress>(update =>
+        {
+            if (updateOperation != operation || operation.IsCancellationRequested)
+                return;
+
+            UpdateStatusText.Text = update.Message;
+            UpdateProgressBar.IsIndeterminate = update.Percent is null;
+            if (update.Percent is { } percent)
+                UpdateProgressBar.Value = percent;
+        });
+
+        try
+        {
+            StagedAppUpdate staged = await AppUpdater.DownloadAndStageUpdateAsync(release, progress, operation.Token);
+            EditorPreferences.SaveSkippedUpdateVersion(null);
+            PendingUpdateToInstall = staged;
+            shouldCloseToApply = true;
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            UpdateStatusText.Text = "Загрузка обновления отменена.";
+        }
+        catch (Exception exception)
+        {
+            UpdateStatusText.Text = $"Не удалось загрузить обновление. {exception.Message}";
+            OpenReleasePageButton.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            if (operation.IsCancellationRequested)
+                await Dispatcher.Yield();
+
+            updateOperation = null;
+            UpdateProgressPanel.Visibility = Visibility.Collapsed;
+            CheckUpdatesButton.IsEnabled = true;
+            InstallUpdateButton.IsEnabled = true;
+            RefreshStorageSummary();
+        }
+
+        if (shouldCloseToApply || (closeAfterUpdateOperation && modelOperation is null))
+            Close();
+    }
+
+    private void OpenReleasePage_Click(object sender, RoutedEventArgs e)
+    {
+        string url = latestAvailableUpdate?.ReleaseUrl ?? AppUpdater.ReleasesPageUrl;
+        OpenExternalUrl(url, "Обновления GitHub");
+    }
+
+    private void CancelUpdate_Click(object sender, RoutedEventArgs e) => CancelUpdateWork();
+
+    private void CancelUpdateWork()
+    {
+        if (updateOperation is not { IsCancellationRequested: false } operation)
+            return;
+
+        CancelUpdateButton.IsEnabled = false;
+        UpdateProgressBar.IsIndeterminate = true;
+        UpdateStatusText.Text = "Отмена…";
+        operation.Cancel();
+    }
+
+    internal void ApplyUpdateCheckResultCore(UpdateCheckResult result)
+    {
+        UpdateStatusText.Text = result.Message;
+        if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Release is { } release)
+        {
+            latestAvailableUpdate = release;
+            InstallUpdateButton.Content = $"Обновить до v{release.Version} и перезапустить";
+            InstallUpdateButton.Visibility = release.AssetDownloadUrl is not null
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            OpenReleasePageButton.Visibility = Visibility.Visible;
+
+            string? previewNotes = BuildNotesPreview(release.Notes);
+            if (!string.IsNullOrWhiteSpace(previewNotes))
+            {
+                UpdateNotesText.Text = previewNotes;
+                UpdateNotesText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UpdateNotesText.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            latestAvailableUpdate = result.Release;
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+            OpenReleasePageButton.Visibility = result.Status is UpdateCheckStatus.RateLimited or UpdateCheckStatus.Error or UpdateCheckStatus.NoReleases
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            UpdateNotesText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private static string? BuildNotesPreview(string? rawNotes)
+    {
+        if (string.IsNullOrWhiteSpace(rawNotes))
+            return null;
+
+        string normalized = rawNotes.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        return normalized.Length <= 280 ? normalized : normalized[..280].TrimEnd() + "…";
+    }
+
     internal bool ToggleLicensesCore()
     {
         bool expand = AboutLicensesText.Visibility != Visibility.Visible;
@@ -1691,6 +1906,10 @@ public partial class EditorSettingsWindow : Window
         SetCustomThemesStatus("");
         SyncGlassTransparencyUi(animateReveal: false);
         SyncCustomThemeEditor(animateReveal: false);
+
+        suppressUpdateStartupToggle = true;
+        CheckUpdatesOnStartupCheckBox.IsChecked = EditorPreferences.DefaultCheckUpdatesOnStartup;
+        suppressUpdateStartupToggle = false;
     }
 
     internal bool ResetSettingsCore()
@@ -1721,7 +1940,7 @@ public partial class EditorSettingsWindow : Window
             bool settingsDeleted = EditorPreferences.Reset();
             settingsWereReset = true;
             bool crashCleared = AppPaths.ClearCrashLog();
-            int tempAudio = AppPaths.ClearTempAudio();
+            int tempAudio = AppPaths.ClearTempAudio() + AppPaths.ClearUpdateCache();
 
             ResetPreferencesUi();
             SetCacheStatus(

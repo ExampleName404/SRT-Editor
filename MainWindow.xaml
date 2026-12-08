@@ -127,6 +127,7 @@
         <Grid Margin="10,8,10,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition x:Name="EditorRow" Height="*" MinHeight="180" />
             <RowDefinition Height="Auto" />
             <RowDefinition x:Name="AudioRow" Height="0" />
@@ -182,8 +183,40 @@
             </StackPanel>
         </Grid>
 
+        <!-- Unobtrusive GitHub Update Banner -->
+        <Border x:Name="UpdateBanner" Grid.Row="1" Background="{DynamicResource CardSelected}"
+                BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="12"
+                Padding="12,8" Margin="0,0,0,7" Visibility="Collapsed">
+            <StackPanel>
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <Button x:Name="UpdateBannerInstallButton" Content="Обновить сейчас"
+                                Click="UpdateBannerInstall_Click" Style="{StaticResource PrimaryButton}"
+                                MinHeight="26" Padding="11,3" FontSize="12.5" Margin="0,0,6,0" />
+                        <Button x:Name="UpdateBannerCancelButton" Content="Отмена"
+                                Click="UpdateBannerCancel_Click" MinHeight="26" Padding="10,3" FontSize="12.5"
+                                Margin="0,0,6,0" Visibility="Collapsed" />
+                        <Button x:Name="UpdateBannerOpenButton" Content="Подробнее"
+                                Click="UpdateBannerOpen_Click" MinHeight="26" Padding="10,3" FontSize="12.5"
+                                Margin="0,0,6,0" ToolTip="Открыть релиз на GitHub в браузере" />
+                        <Button x:Name="UpdateBannerSkipButton" Content="Пропустить"
+                                Click="UpdateBannerSkip_Click" MinHeight="26" Padding="10,3" FontSize="12.5"
+                                Margin="0,0,6,0" ToolTip="Не напоминать об этой версии при запуске" />
+                        <Button x:Name="UpdateBannerDismissButton" Content="✕"
+                                Click="UpdateBannerDismiss_Click" MinHeight="26" MinWidth="28" Padding="6,3"
+                                FontSize="12" AutomationProperties.Name="Скрыть уведомление об обновлении"
+                                ToolTip="Скрыть до следующего запуска" />
+                    </WrapPanel>
+                    <TextBlock x:Name="UpdateBannerText" VerticalAlignment="Center" Foreground="{DynamicResource Ink}"
+                               FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap" />
+                </DockPanel>
+                <ProgressBar x:Name="UpdateBannerProgress" Height="6" Margin="0,7,0,0"
+                             Minimum="0" Maximum="100" Visibility="Collapsed" />
+            </StackPanel>
+        </Border>
+
         <!-- Liquid Glass Segmented Tab Control -->
-        <TabControl x:Name="EditorTabs" Grid.Row="1" Style="{StaticResource GlassSegmentedTabs}"
+        <TabControl x:Name="EditorTabs" Grid.Row="2" Style="{StaticResource GlassSegmentedTabs}"
                     SelectionChanged="EditorTabs_SelectionChanged">
             <TabItem x:Name="SubtitlesTab" Header="Субтитры">
                 <Grid>
@@ -441,9 +474,9 @@
             </TabItem>
         </TabControl>
 
-        <Button x:Name="AudioDisclosure" Grid.Row="2" HorizontalAlignment="Left" Margin="0,6,0,4"
+        <Button x:Name="AudioDisclosure" Grid.Row="3" HorizontalAlignment="Left" Margin="0,6,0,4"
                 MinHeight="26" Padding="11,2" FontSize="12.5" Content="Показать аудио" Click="ToggleAudioPanel_Click" />
-        <GridSplitter x:Name="AudioSplitter" Grid.Row="2" Visibility="Collapsed" Margin="128,6,0,4"
+        <GridSplitter x:Name="AudioSplitter" Grid.Row="3" Visibility="Collapsed" Margin="128,6,0,4"
                       Height="20" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
                       ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                       DragCompleted="AudioSplitter_DragCompleted"
@@ -488,9 +521,9 @@
                 </ControlTemplate>
             </GridSplitter.Template>
         </GridSplitter>
-        <local:AudioPanel x:Name="SoundPanel" Grid.Row="3" Visibility="Collapsed" />
+        <local:AudioPanel x:Name="SoundPanel" Grid.Row="4" Visibility="Collapsed" />
 
-        <Grid Grid.Row="4" Margin="2,5,2,0" MinHeight="16">
+        <Grid Grid.Row="5" Margin="2,5,2,0" MinHeight="16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

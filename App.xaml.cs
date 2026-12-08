@@ -10,6 +10,7 @@ public partial class App : Application
     {
         AppTheme.SetGlassTransparency(EditorPreferences.ReadGlassTransparency(), applyIfActive: false);
         AppTheme.Apply(EditorPreferences.ReadThemeId());
+        AppUpdater.CleanupAfterUpdate();
         ShiftToolTip.EnsureRegistered();
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;

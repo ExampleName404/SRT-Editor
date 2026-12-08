@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -36,6 +37,9 @@ public partial class MainWindow : Window
     private double? savedAudioPanelRatio;
     private bool hasUserLayoutChange;
     private bool suppressStateSaveUntilChanged;
+    private CancellationTokenSource? updateOperation;
+    private UpdateReleaseInfo? availableUpdate;
+    private bool closingForUpdate;
 
     public MainWindow()
     {
@@ -66,6 +70,7 @@ public partial class MainWindow : Window
         RestoreLayoutPreferences();
         RestoreStartupDocuments();
         UpdateDocumentChrome();
+        Loaded += MainWindow_Loaded;
     }
 
     private void MarkWindowStateDirtyIfLoaded()
@@ -397,7 +402,221 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
         SoundPanel.RefreshPreferences();
         if (dialog.SettingsWereReset)
+        {
             ResetLayoutToDefaults();
+            UpdateBanner.Visibility = Visibility.Collapsed;
+        }
+
+        if (dialog.PendingUpdateToInstall is { } staged)
+            ApplyStagedUpdate(staged);
+    }
+
+    private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (!AppUpdater.DisableAutomaticChecksForTests && IsVisible && EditorPreferences.ReadCheckUpdatesOnStartup())
+            _ = CheckForUpdatesOnStartupAsync();
+    }
+
+    private async Task CheckForUpdatesOnStartupAsync()
+    {
+        if (updateOperation is not null)
+            return;
+
+        using var operation = new CancellationTokenSource();
+        updateOperation = operation;
+        try
+        {
+            UpdateCheckResult result = await AppUpdater.CheckForUpdatesAsync(isManual: false, operation.Token);
+            if (operation.IsCancellationRequested || result.Status != UpdateCheckStatus.UpdateAvailable ||
+                result.Release is not { } release)
+            {
+                return;
+            }
+
+            string? skipped = EditorPreferences.ReadSkippedUpdateVersion();
+            if (string.Equals(skipped, release.TagName, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            ShowAvailableUpdateCore(release);
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (updateOperation == operation)
+                updateOperation = null;
+        }
+    }
+
+    internal void ShowAvailableUpdateCore(UpdateReleaseInfo release)
+    {
+        availableUpdate = release;
+        bool hasDirectExe = release.AssetDownloadUrl is not null;
+        UpdateBannerText.Text = hasDirectExe
+            ? $"Доступно обновление SrtEditor v{release.Version} (установлена {AppUpdater.GetCurrentVersionDisplay()})"
+            : $"На GitHub вышла версия SrtEditor v{release.Version} (скачайте со страницы релиза)";
+        UpdateBannerInstallButton.Content = hasDirectExe ? $"Обновить до v{release.Version}" : "Обновить сейчас";
+        UpdateBannerInstallButton.Visibility = hasDirectExe ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBannerInstallButton.IsEnabled = true;
+        UpdateBannerCancelButton.Visibility = Visibility.Collapsed;
+        UpdateBannerProgress.Visibility = Visibility.Collapsed;
+        UpdateBannerOpenButton.Visibility = Visibility.Visible;
+        UpdateBannerSkipButton.Visibility = Visibility.Visible;
+        UpdateBannerDismissButton.Visibility = Visibility.Visible;
+
+        bool wasCollapsed = UpdateBanner.Visibility != Visibility.Visible;
+        UpdateBanner.Visibility = Visibility.Visible;
+        if (wasCollapsed && IsLoaded && IsVisible)
+            LiquidGlassWindow.AnimateReveal(UpdateBanner, offsetY: -6, durationMs: 200, startOpacity: 0.4);
+    }
+
+    private async void UpdateBannerInstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (updateOperation is not null || availableUpdate is not { } release)
+            return;
+
+        if (!AppUpdater.CanSelfUpdate(Environment.ProcessPath, out string? selfUpdateError))
+        {
+            UpdateBannerText.Text = selfUpdateError ?? "Автозамена EXE недоступна. Откройте релиз на GitHub вручную.";
+            UpdateBannerInstallButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(release.AssetDownloadUrl))
+        {
+            UpdateBannerText.Text = "В релизе не найден файл SrtEditor.exe. Откройте страницу релиза вручную.";
+            UpdateBannerInstallButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        using var operation = new CancellationTokenSource();
+        updateOperation = operation;
+        UpdateBannerInstallButton.IsEnabled = false;
+        UpdateBannerSkipButton.IsEnabled = false;
+        UpdateBannerDismissButton.IsEnabled = false;
+        UpdateBannerCancelButton.Visibility = Visibility.Visible;
+        UpdateBannerCancelButton.IsEnabled = true;
+        UpdateBannerProgress.Visibility = Visibility.Visible;
+        UpdateBannerProgress.IsIndeterminate = true;
+        UpdateBannerProgress.Value = 0;
+        UpdateBannerText.Text = $"Подготовка к загрузке SrtEditor v{release.Version}…";
+
+        var progress = new Progress<UpdateDownloadProgress>(update =>
+        {
+            if (updateOperation != operation || operation.IsCancellationRequested)
+                return;
+
+            UpdateBannerText.Text = update.Message;
+            UpdateBannerProgress.IsIndeterminate = update.Percent is null;
+            if (update.Percent is { } percent)
+                UpdateBannerProgress.Value = percent;
+        });
+
+        StagedAppUpdate? staged = null;
+        try
+        {
+            staged = await AppUpdater.DownloadAndStageUpdateAsync(release, progress, operation.Token);
+            EditorPreferences.SaveSkippedUpdateVersion(null);
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested)
+        {
+            UpdateBannerText.Text = $"Загрузка v{release.Version} отменена.";
+        }
+        catch (Exception exception)
+        {
+            UpdateBannerText.Text = $"Не удалось загрузить обновление. {exception.Message}";
+        }
+        finally
+        {
+            if (operation.IsCancellationRequested)
+                await Dispatcher.Yield();
+
+            if (updateOperation == operation)
+                updateOperation = null;
+
+            UpdateBannerCancelButton.Visibility = Visibility.Collapsed;
+            UpdateBannerProgress.Visibility = Visibility.Collapsed;
+            UpdateBannerInstallButton.IsEnabled = true;
+            UpdateBannerSkipButton.IsEnabled = true;
+            UpdateBannerDismissButton.IsEnabled = true;
+        }
+
+        if (staged is not null)
+            ApplyStagedUpdate(staged);
+    }
+
+    private void UpdateBannerCancel_Click(object sender, RoutedEventArgs e)
+    {
+        if (updateOperation is not { IsCancellationRequested: false } operation)
+            return;
+
+        UpdateBannerCancelButton.IsEnabled = false;
+        UpdateBannerProgress.IsIndeterminate = true;
+        UpdateBannerText.Text = "Отмена загрузки…";
+        operation.Cancel();
+    }
+
+    private void UpdateBannerOpen_Click(object sender, RoutedEventArgs e)
+    {
+        string url = availableUpdate?.ReleaseUrl ?? AppUpdater.ReleasesPageUrl;
+        try
+        {
+            using var browser = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Win32Exception exception)
+        {
+            MessageBox.Show(this, $"Не удалось открыть ссылку.\n\n{exception.Message}", "Обновления GitHub",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void UpdateBannerSkip_Click(object sender, RoutedEventArgs e)
+    {
+        if (availableUpdate is { } release)
+            EditorPreferences.SaveSkippedUpdateVersion(release.TagName);
+
+        DismissUpdateBannerCore();
+    }
+
+    private void UpdateBannerDismiss_Click(object sender, RoutedEventArgs e) => DismissUpdateBannerCore();
+
+    internal void DismissUpdateBannerCore()
+    {
+        availableUpdate = null;
+        UpdateBanner.Visibility = Visibility.Collapsed;
+    }
+
+    private void ApplyStagedUpdate(StagedAppUpdate staged)
+    {
+        string? targetExePath = Environment.ProcessPath;
+        if (!AppUpdater.CanSelfUpdate(targetExePath, out string? selfUpdateError) || string.IsNullOrWhiteSpace(targetExePath))
+        {
+            MessageBox.Show(this,
+                selfUpdateError ?? "Автозамена EXE недоступна. Скачайте обновление со страницы релиза.",
+                "Обновление SRT Editor", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (!ConfirmVoiceoverChange() || !ConfirmDocumentChange())
+        {
+            editor.Status = "Обновление отложено до сохранения изменений.";
+            return;
+        }
+
+        try
+        {
+            AppUpdater.LaunchApplyScript(staged, Environment.ProcessId, targetExePath);
+            closingForUpdate = true;
+            Close();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                         Win32Exception or InvalidOperationException)
+        {
+            closingForUpdate = false;
+            MessageBox.Show(this, $"Не удалось запустить обновление.\n\n{exception.Message}",
+                "Обновление SRT Editor", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void OnThemeChanged(AppThemeInfo _)
@@ -587,15 +806,21 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        e.Cancel = !ConfirmVoiceoverChange() || !ConfirmDocumentChange();
+        if (!closingForUpdate)
+            e.Cancel = !ConfirmVoiceoverChange() || !ConfirmDocumentChange();
+
         if (!e.Cancel)
+        {
+            updateOperation?.Cancel();
             closingBounds = placement.CaptureBounds();
+        }
     }
 
     protected override void OnClosed(EventArgs e)
     {
         AppTheme.Changed -= OnThemeChanged;
         editRefreshTimer.Stop();
+        updateOperation?.Cancel();
         if (!suppressStateSaveUntilChanged)
         {
             var bounds = closingBounds ?? placement.CaptureBounds();

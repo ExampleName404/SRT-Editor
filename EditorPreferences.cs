@@ -16,6 +16,7 @@ internal static class EditorPreferences
 {
     internal const double DefaultAudioVolume = 0.8;
     internal const double DefaultGlassTransparency = 0.50;
+    internal const bool DefaultCheckUpdatesOnStartup = true;
     internal const double DefaultSubtitlesListRatio = 1.65 / 2.65;
     internal const double DefaultAudioWaveRatio = 1.45 / 2.30;
     internal const double DefaultAudioPanelRatio = 0.24;
@@ -35,6 +36,17 @@ internal static class EditorPreferences
 
     public static bool ReadMagneticSnap()
         => ReadSettings()["magneticSnap"] is JsonValue value && value.TryGetValue<bool>(out bool enabled) && enabled;
+
+    public static bool ReadCheckUpdatesOnStartup()
+        => ReadSettings()["checkUpdatesOnStartup"] is JsonValue value && value.TryGetValue<bool>(out bool enabled)
+            ? enabled
+            : DefaultCheckUpdatesOnStartup;
+
+    public static string? ReadSkippedUpdateVersion() => ReadNonEmptyString("skippedUpdateVersion");
+
+    public static string? ReadUpdateEtag() => ReadNonEmptyString("updateEtag");
+
+    public static string? ReadCachedUpdateReleaseJson() => ReadNonEmptyString("updateReleaseCache");
 
     public static string? ReadWhisperModelId() => ReadString("whisperModel");
 
@@ -120,6 +132,32 @@ internal static class EditorPreferences
 
     public static void SaveMagneticSnap(bool enabled) =>
         TrySave(settings => settings["magneticSnap"] = enabled);
+
+    public static void SaveCheckUpdatesOnStartup(bool enabled) =>
+        Save(settings => settings["checkUpdatesOnStartup"] = enabled);
+
+    public static void SaveSkippedUpdateVersion(string? version) =>
+        TrySave(settings =>
+        {
+            if (string.IsNullOrWhiteSpace(version))
+                settings.Remove("skippedUpdateVersion");
+            else
+                settings["skippedUpdateVersion"] = version.Trim();
+        });
+
+    public static void SaveUpdateCache(string? etag, string? releaseJson) =>
+        TrySave(settings =>
+        {
+            if (string.IsNullOrWhiteSpace(etag))
+                settings.Remove("updateEtag");
+            else
+                settings["updateEtag"] = etag.Trim();
+
+            if (string.IsNullOrWhiteSpace(releaseJson))
+                settings.Remove("updateReleaseCache");
+            else
+                settings["updateReleaseCache"] = releaseJson;
+        });
 
     public static void SaveWhisperModelId(string id) =>
         Save(settings => settings["whisperModel"] = id);

@@ -44,6 +44,7 @@ internal static class AudioUiTests
             TimeOffsetShiftsProjectionWithoutChangingSrt(window, panel, playback, source);
             ToolTipsRequireShiftModifier(window, panel, source);
             MarkStartShortcutAndWaveformMarkers(window, panel, playback, source);
+            UpdateBannerWorkflow(window);
         }
         finally
         {
@@ -94,6 +95,42 @@ internal static class AudioUiTests
         var seconds = (TextBox)timecode.FindName("SecondsInput");
         Check.True(RaisePreviewKey(seconds, source, Key.Space) && seconds.Text == "05" && timecode.Text == "00:00:05,000",
             "Pressing Space inside split timecode fields is blocked so the formatted value stays intact.");
+    }
+
+    private static void UpdateBannerWorkflow(MainWindow window)
+    {
+        var banner = (Border)window.FindName("UpdateBanner");
+        var bannerText = (TextBlock)window.FindName("UpdateBannerText");
+        var installButton = (Button)window.FindName("UpdateBannerInstallButton");
+        var skipButton = (Button)window.FindName("UpdateBannerSkipButton");
+
+        Check.True(banner.Visibility == Visibility.Collapsed,
+            "Main window update banner stays collapsed until an update is found.");
+
+        var release = new UpdateReleaseInfo(
+            "v1.1.88",
+            new Version(1, 1, 88),
+            AppUpdater.ReleasesPageUrl,
+            "v1.1.88",
+            null,
+            "SrtEditor.exe",
+            "https://github.com/ExampleName404/SRT-Editor/releases/download/v1.1.88/SrtEditor.exe",
+            68_000_000,
+            null,
+            null);
+        window.ShowAvailableUpdateCore(release);
+
+        Check.True(banner.Visibility == Visibility.Visible &&
+                   installButton.Visibility == Visibility.Visible &&
+                   bannerText.Text.Contains("1.1.88", StringComparison.Ordinal),
+            "ShowAvailableUpdateCore reveals the Liquid Glass update banner with release version and direct update action.");
+
+        skipButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check.True(banner.Visibility == Visibility.Collapsed &&
+                   EditorPreferences.ReadSkippedUpdateVersion() == "v1.1.88",
+            "Clicking Skip dismisses the update banner and records skippedUpdateVersion.");
+
+        EditorPreferences.SaveSkippedUpdateVersion(null);
     }
 
     private static void SecondaryWindowsLoad()
@@ -175,6 +212,56 @@ internal static class AudioUiTests
                    !settings.ToggleLicensesCore() &&
                    aboutLicenses.Visibility == Visibility.Collapsed,
             "About tab lazily loads embedded ThirdPartyNotices.txt and toggles visibility cleanly.");
+
+        var checkUpdatesButton = (Button)settings.FindName("CheckUpdatesButton");
+        var checkUpdatesStartup = (CheckBox)settings.FindName("CheckUpdatesOnStartupCheckBox");
+        var installUpdateButton = (Button)settings.FindName("InstallUpdateButton");
+        var openReleaseButton = (Button)settings.FindName("OpenReleasePageButton");
+        var updateStatusText = (TextBlock)settings.FindName("UpdateStatusText");
+        var updateNotesText = (TextBlock)settings.FindName("UpdateNotesText");
+        Check.True(checkUpdatesButton.Content?.ToString() == "Проверить обновления" &&
+                   checkUpdatesStartup.IsChecked == true &&
+                   EditorPreferences.ReadCheckUpdatesOnStartup(),
+            "About tab exposes a Check Updates button and defaults startup update checking to enabled.");
+
+        checkUpdatesStartup.IsChecked = false;
+        Check.True(!EditorPreferences.ReadCheckUpdatesOnStartup(),
+            "Unchecking the startup update toggle persists the preference cleanly.");
+
+        var fakeRelease = new UpdateReleaseInfo(
+            "v1.1.99",
+            new Version(1, 1, 99),
+            "https://github.com/ExampleName404/SRT-Editor/releases/tag/v1.1.99",
+            "Release 1.1.99",
+            "Исправлена ошибка и ускорено автообновление.",
+            "SrtEditor.exe",
+            "https://github.com/ExampleName404/SRT-Editor/releases/download/v1.1.99/SrtEditor.exe",
+            68_000_000,
+            null,
+            null);
+        settings.ApplyUpdateCheckResultCore(new UpdateCheckResult(
+            UpdateCheckStatus.UpdateAvailable,
+            new Version(1, 1, 35),
+            fakeRelease,
+            "Доступна новая версия 1.1.99 (текущая 1.1.35)."));
+        Check.True(installUpdateButton.Visibility == Visibility.Visible &&
+                   openReleaseButton.Visibility == Visibility.Visible &&
+                   updateNotesText.Visibility == Visibility.Visible &&
+                   updateStatusText.Text.Contains("1.1.99", StringComparison.Ordinal),
+            "Applying an available update reveals direct install, release link, and changelog controls.");
+
+        settings.ApplyUpdateCheckResultCore(new UpdateCheckResult(
+            UpdateCheckStatus.UpToDate,
+            new Version(1, 1, 99),
+            fakeRelease,
+            "У вас установлена актуальная версия 1.1.99."));
+        Check.True(installUpdateButton.Visibility == Visibility.Collapsed &&
+                   updateNotesText.Visibility == Visibility.Collapsed,
+            "Applying an UpToDate result collapses update installation controls cleanly.");
+
+        settings.ResetSettingsCore();
+        Check.True(checkUpdatesStartup.IsChecked == true,
+            "Resetting settings restores startup update checks to the enabled default.");
 
         var authorNickButton = (Button)settings.FindName("AboutAuthorNickButton");
         var authorGitHubText = (TextBlock)settings.FindName("AboutAuthorGitHubText");

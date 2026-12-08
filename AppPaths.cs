@@ -41,6 +41,7 @@ internal static class AppPaths
     public static string DefaultModelsDirectory => Path.Combine(DataDirectory, "models");
     public static string ThemesDirectory => Path.Combine(DataDirectory, "themes");
     public static string CrashLogPath => Path.Combine(DataDirectory, "crash.log");
+    public static string UpdatesDirectory => Path.Combine(DataDirectory, "updates");
     public static string TempAudioDirectory => Path.Combine(Path.GetTempPath(), "SrtEditor", "audio");
 
     internal static void SetDataDirectoryForTests(string? path)
@@ -108,6 +109,7 @@ internal static class AppPaths
 
         long logsAndTemp = hasCrashLog ? SafeFileLength(CrashLogPath) : 0;
         logsAndTemp += MeasureFiles(TempAudioDirectory, "*").Bytes;
+        logsAndTemp += MeasureFiles(UpdatesDirectory, "*").Bytes;
 
         return new LocalStorageSummary(
             hasSettings,
@@ -186,6 +188,27 @@ internal static class AppPaths
         }
 
         DeleteDirectoryIfEmpty(TempAudioDirectory);
+        return deleted;
+    }
+
+    internal static int ClearUpdateCache()
+    {
+        if (!Directory.Exists(UpdatesDirectory))
+            return 0;
+
+        int deleted = 0;
+        foreach (string file in SafeEnumerateFiles(UpdatesDirectory, "*"))
+        {
+            try
+            {
+                File.Delete(file);
+                deleted++;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        DeleteDirectoryIfEmpty(UpdatesDirectory);
         return deleted;
     }
 
