@@ -227,6 +227,40 @@ internal static class AudioUiTests
         Check.True(easterEggCard.Visibility == Visibility.Collapsed && sparkleCanvas.Children.Count == 0,
             "HideEasterEggCore dismisses the Easter egg card and clears active particles.");
 
+        double velocityBeforeRev = settings.LogoAngularVelocityCore;
+        settings.RevAboutLogoCore(390, allowLaunch: false);
+        double velocityAfterRev = settings.LogoAngularVelocityCore;
+        settings.StepLogoSpinPhysicsCore(0.05);
+        double velocityAfterStep = settings.LogoAngularVelocityCore;
+        Check.True(velocityAfterRev > velocityBeforeRev &&
+                   velocityAfterStep < velocityAfterRev &&
+                   !settings.IsLogoDetachedCore,
+            "RevAboutLogoCore accumulates angular velocity and StepLogoSpinPhysicsCore applies rotation and damping.");
+
+        bool detached = false;
+        for (int tap = 0; tap < 10 && !detached; tap++)
+            detached = settings.RevAboutLogoCore(390, allowLaunch: true);
+
+        Check.True(detached && settings.IsLogoDetachedCore && aboutLogo.Opacity < 0.5,
+            "Spinning the About logo past critical speed detaches it from its mount for desktop flight.");
+
+        var workArea = new Rect(0, 0, 1280, 720);
+        var homeOrigin = new Point(400, 300);
+        var flying = new FlyingLogoWindow((BitmapSource)aboutLogo.Source, homeOrigin, 45, 2250, workArea, () => homeOrigin);
+        try
+        {
+            bool flyingActive = true;
+            for (int tick = 0; tick < 220 && flyingActive; tick++)
+                flyingActive = flying.StepPhysicsCore(0.04, workArea, () => homeOrigin);
+
+            Check.True(!flyingActive && flying.BounceCount >= 3,
+                "FlyingLogoWindow bounces multiple times across screen bounds and completes smooth return home.");
+        }
+        finally
+        {
+            flying.Close();
+        }
+
         settingsTabs.SelectedItem = editorTab;
         settingsContent.Measure(new Size(820, 760));
         settingsContent.Arrange(new Rect(0, 0, 820, 760));

@@ -334,11 +334,14 @@
                                     <Border x:Name="AboutLogoBorder" DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="14"
                                             Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}"
                                             BorderThickness="1" Padding="4" Margin="0,0,14,0" VerticalAlignment="Center"
-                                            RenderTransformOrigin="0.5,0.5">
+                                            Cursor="Hand" RenderTransformOrigin="0.5,0.5"
+                                            MouseLeftButtonDown="AboutLogo_MouseLeftButtonDown"
+                                            ToolTip="Кликай быстрее, чтобы раскрутить логотип!">
                                         <Border.RenderTransform>
                                             <TransformGroup>
                                                 <ScaleTransform x:Name="AboutLogoScale" ScaleX="1" ScaleY="1" />
                                                 <RotateTransform x:Name="AboutLogoRotate" Angle="0" />
+                                                <TranslateTransform x:Name="AboutLogoShake" X="0" Y="0" />
                                             </TransformGroup>
                                         </Border.RenderTransform>
                                         <Image x:Name="AboutLogoImage" Width="46" Height="46"

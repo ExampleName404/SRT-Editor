@@ -23,6 +23,10 @@ public partial class EditorSettingsWindow : Window
     private const int MaxActiveSparkles = 160;
     private const int SparkleBurstCount = 16;
     private const int TypewriterCharsPerTick = 2;
+    private const double LogoTeaserImpulse = 230.0;
+    private const double LogoRevImpulse = 390.0;
+    private const double LogoLaunchVelocity = 2200.0;
+    private const double LogoDampingRate = 1.15;
 
     private sealed record ShortcutRow(string Keys, string Description);
 
@@ -65,7 +69,12 @@ public partial class EditorSettingsWindow : Window
     private int easterEggTakeIndex;
     private int easterEggTakeCounter;
     private bool easterEggUnlocked;
-    private double logoTargetAngle;
+    private double logoAngle;
+    private double logoAngularVelocity;
+    private bool logoSpinHooked;
+    private long logoLastTickTimestamp;
+    private bool logoDetached;
+    private FlyingLogoWindow? activeFlyingLogo;
     private string easterEggFullText = "";
     private int easterEggTypedLength;
 
@@ -838,6 +847,8 @@ public partial class EditorSettingsWindow : Window
         if (modelOperation is null)
         {
             easterEggTypewriterTimer.Stop();
+            StopLogoSpinLoop();
+            AbortActiveFlyingLogo();
             FlushGlassTransparencySave();
             return;
         }
@@ -845,6 +856,14 @@ public partial class EditorSettingsWindow : Window
         e.Cancel = true;
         closeAfterModelOperation = true;
         CancelModelWork();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        easterEggTypewriterTimer.Stop();
+        StopLogoSpinLoop();
+        AbortActiveFlyingLogo();
+        base.OnClosed(e);
     }
 
     private void TimeInputMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -940,9 +959,19 @@ public partial class EditorSettingsWindow : Window
         TriggerAuthorEasterEggCore();
     }
 
+    private void AboutLogo_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        RevAboutLogoCore(LogoRevImpulse, allowLaunch: true, updateStatus: true);
+        e.Handled = true;
+    }
+
     private void EasterEggNext_Click(object sender, RoutedEventArgs e) => NextEasterEggQuoteCore();
 
     private void EasterEggClose_Click(object sender, RoutedEventArgs e) => HideEasterEggCore();
+
+    internal double LogoAngularVelocityCore => logoAngularVelocity;
+
+    internal bool IsLogoDetachedCore => logoDetached;
 
     internal bool TriggerAuthorEasterEggCore()
     {
@@ -957,13 +986,14 @@ public partial class EditorSettingsWindow : Window
                 _ => "Обнаружена скрытая дорожка субтитров! (последний клик)"
             };
             SetAboutStatus(teaser);
-            AnimateAboutLogo(fullSpin: false);
+            RevAboutLogoCore(LogoTeaserImpulse, allowLaunch: false, updateStatus: false);
             return false;
         }
 
         bool firstUnlock = !easterEggUnlocked;
         easterEggUnlocked = true;
-        SetAboutStatus("");
+        if (firstUnlock)
+            SetAboutStatus("");
 
         if (firstUnlock)
             easterEggTakeIndex = 0;
@@ -971,7 +1001,7 @@ public partial class EditorSettingsWindow : Window
             easterEggTakeIndex = (easterEggTakeIndex + 1) % EasterEggTakes.Length;
 
         ShowCurrentEasterEggTake(animateReveal: firstUnlock);
-        AnimateAboutLogo(fullSpin: true);
+        RevAboutLogoCore(LogoRevImpulse, allowLaunch: !firstUnlock, updateStatus: !firstUnlock);
         LaunchEasterEggSparkles();
         return true;
     }
@@ -981,7 +1011,7 @@ public partial class EditorSettingsWindow : Window
         easterEggUnlocked = true;
         easterEggTakeIndex = (easterEggTakeIndex + 1) % EasterEggTakes.Length;
         ShowCurrentEasterEggTake(animateReveal: false);
-        AnimateAboutLogo(fullSpin: false);
+        RevAboutLogoCore(LogoRevImpulse, allowLaunch: true, updateStatus: true);
         LaunchEasterEggSparkles();
     }
 
@@ -1055,45 +1085,211 @@ public partial class EditorSettingsWindow : Window
             : easterEggFullText;
     }
 
-    private void AnimateAboutLogo(bool fullSpin)
+    internal bool RevAboutLogoCore(double impulseDegPerSec, bool allowLaunch = true, bool updateStatus = true)
     {
-        if (!SystemParameters.ClientAreaAnimation)
+        if (logoDetached)
+        {
+            activeFlyingLogo?.BonkMidAir();
+            return false;
+        }
+
+        logoAngularVelocity += impulseDegPerSec;
+
+        if (allowLaunch && logoAngularVelocity >= LogoLaunchVelocity)
+        {
+            LaunchFlyingLogo();
+            return true;
+        }
+
+        if (updateStatus)
+        {
+            int rpm = (int)Math.Round(logoAngularVelocity / 6.0);
+            if (logoAngularVelocity >= 1600.0)
+                SetAboutStatus($"🔥 Критические обороты: {rpm} об/мин — сейчас сорвётся!");
+            else if (logoAngularVelocity >= 950.0)
+                SetAboutStatus($"⚡ Разгон: {rpm} об/мин — кликай ещё быстрее!");
+            else if (logoAngularVelocity >= 550.0)
+                SetAboutStatus($"🌀 Раскрутка: {rpm} об/мин…");
+        }
+
+        StartLogoSpinLoop();
+        return false;
+    }
+
+    internal void StepLogoSpinPhysicsCore(double dtSeconds)
+    {
+        if (logoDetached || logoAngularVelocity <= 0 || dtSeconds <= 0)
             return;
 
-        var scaleAnim = new DoubleAnimationUsingKeyFrames
-        {
-            FillBehavior = FillBehavior.Stop
-        };
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(fullSpin ? 1.16 : 1.09,
-            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), EasterEggEase));
-        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0,
-            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)), EasterEggEase));
-        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim, HandoffBehavior.SnapshotAndReplace);
-        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim, HandoffBehavior.SnapshotAndReplace);
+        double dt = Math.Min(dtSeconds, 0.05);
+        logoAngle += logoAngularVelocity * dt;
+        logoAngularVelocity *= Math.Exp(-LogoDampingRate * dt);
 
-        if (fullSpin)
+        if (logoAngularVelocity < 8.0)
         {
-            logoTargetAngle += 360.0;
-            var spin = new DoubleAnimation
-            {
-                To = logoTargetAngle,
-                Duration = TimeSpan.FromMilliseconds(520),
-                EasingFunction = EasterEggEase
-            };
-            AboutLogoRotate.BeginAnimation(RotateTransform.AngleProperty, spin, HandoffBehavior.SnapshotAndReplace);
+            logoAngularVelocity = 0.0;
+            ResetLogoSpinVisuals(resetAngle: false);
+            StopLogoSpinLoop();
+            return;
         }
-        else if (Math.Abs(AboutLogoRotate.Angle - logoTargetAngle) < 1.0)
+
+        double heat = Math.Clamp(logoAngularVelocity / LogoLaunchVelocity, 0.0, 1.25);
+        double scale = 1.0 + heat * 0.14;
+
+        double shakeX = 0.0;
+        double shakeY = 0.0;
+        if (heat > 0.42)
         {
-            var wobble = new DoubleAnimationUsingKeyFrames
-            {
-                FillBehavior = FillBehavior.Stop
-            };
-            wobble.KeyFrames.Add(new EasingDoubleKeyFrame(logoTargetAngle - 8.0,
-                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85)), EasterEggEase));
-            wobble.KeyFrames.Add(new EasingDoubleKeyFrame(logoTargetAngle,
-                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), EasterEggEase));
-            AboutLogoRotate.BeginAnimation(RotateTransform.AngleProperty, wobble, HandoffBehavior.SnapshotAndReplace);
+            double amp = (heat - 0.42) * 5.2;
+            var random = Random.Shared;
+            shakeX = (random.NextDouble() * 2.0 - 1.0) * amp;
+            shakeY = (random.NextDouble() * 2.0 - 1.0) * amp;
         }
+
+        ApplyLogoSpinVisuals(logoAngle, scale, shakeX, shakeY);
+    }
+
+    private void StartLogoSpinLoop()
+    {
+        if (logoSpinHooked || !IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation)
+            return;
+
+        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        logoLastTickTimestamp = Stopwatch.GetTimestamp();
+        CompositionTarget.Rendering += OnLogoSpinRendering;
+        logoSpinHooked = true;
+    }
+
+    private void StopLogoSpinLoop()
+    {
+        if (!logoSpinHooked)
+            return;
+
+        CompositionTarget.Rendering -= OnLogoSpinRendering;
+        logoSpinHooked = false;
+    }
+
+    private void OnLogoSpinRendering(object? sender, EventArgs e)
+    {
+        long now = Stopwatch.GetTimestamp();
+        double dt = (double)(now - logoLastTickTimestamp) / Stopwatch.Frequency;
+        logoLastTickTimestamp = now;
+        StepLogoSpinPhysicsCore(dt);
+    }
+
+    private void LaunchFlyingLogo()
+    {
+        double launchSpeed = Math.Max(logoAngularVelocity, LogoLaunchVelocity);
+        StopLogoSpinLoop();
+        logoAngularVelocity = 0.0;
+        logoDetached = true;
+        ResetLogoSpinVisuals(resetAngle: false);
+        AboutLogoImage.Opacity = 0.14;
+        SetAboutStatus("🚀 Логотип @dever сорвался с креплений и полетел по рабочему столу!");
+        LaunchEasterEggSparkles();
+
+        if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation ||
+            !TryGetLogoScreenOrigin(out Point initialOrigin))
+        {
+            return;
+        }
+
+        AbortActiveFlyingLogo();
+
+        Rect monitorArea = GetCurrentMonitorWorkArea(initialOrigin);
+        var overlay = new FlyingLogoWindow(
+            AboutLogoImage.Source as BitmapSource,
+            initialOrigin,
+            logoAngle % 360.0,
+            launchSpeed,
+            monitorArea,
+            () => TryGetLogoScreenOrigin(out Point home) ? home : null);
+        overlay.FlightCompleted += bounces => OnFlyingLogoCompleted(overlay, bounces);
+        activeFlyingLogo = overlay;
+        overlay.StartFlight();
+    }
+
+    private void OnFlyingLogoCompleted(FlyingLogoWindow overlay, int bounces)
+    {
+        if (activeFlyingLogo == overlay)
+            activeFlyingLogo = null;
+
+        logoDetached = false;
+        logoAngle = 0.0;
+        AboutLogoImage.Opacity = 1.0;
+        ResetLogoSpinVisuals(resetAngle: true);
+        SetAboutStatus($"🛬 Логотип вернулся на базу! Отскоков от краёв экрана: {bounces}.");
+        LaunchEasterEggSparkles();
+
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            var landAnim = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            landAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.18,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95)), EasterEggEase));
+            landAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(240)), EasterEggEase));
+            AboutLogoScale.BeginAnimation(ScaleTransform.ScaleXProperty, landAnim, HandoffBehavior.SnapshotAndReplace);
+            AboutLogoScale.BeginAnimation(ScaleTransform.ScaleYProperty, landAnim, HandoffBehavior.SnapshotAndReplace);
+        }
+    }
+
+    private void AbortActiveFlyingLogo()
+    {
+        if (activeFlyingLogo is not { } overlay)
+            return;
+
+        activeFlyingLogo = null;
+        logoDetached = false;
+        overlay.AbortAndClose();
+    }
+
+    private bool TryGetLogoScreenOrigin(out Point dipOrigin)
+    {
+        dipOrigin = default;
+        if (!IsLoaded || !IsVisible || AboutTab.IsSelected != true ||
+            AboutLogoBorder.ActualWidth <= 0 || AboutLogoBorder.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        if (PresentationSource.FromVisual(AboutLogoBorder) is not { CompositionTarget: { } target })
+            return false;
+
+        Point devicePoint = AboutLogoBorder.PointToScreen(new Point(0, 0));
+        dipOrigin = target.TransformFromDevice.Transform(devicePoint);
+        return double.IsFinite(dipOrigin.X) && double.IsFinite(dipOrigin.Y);
+    }
+
+    private Rect GetCurrentMonitorWorkArea(Point dipPoint)
+    {
+        var areas = WindowPlacement.GetMonitorWorkAreas(this);
+        foreach (Rect area in areas)
+        {
+            if (area.Contains(dipPoint))
+                return area;
+        }
+
+        return areas.Count > 0 ? areas[0] : SystemParameters.WorkArea;
+    }
+
+    private void ApplyLogoSpinVisuals(double angle, double scale, double shakeX, double shakeY)
+    {
+        AboutLogoRotate.Angle = angle % 360.0;
+        AboutLogoScale.ScaleX = scale;
+        AboutLogoScale.ScaleY = scale;
+        AboutLogoShake.X = shakeX;
+        AboutLogoShake.Y = shakeY;
+    }
+
+    private void ResetLogoSpinVisuals(bool resetAngle)
+    {
+        if (resetAngle)
+            AboutLogoRotate.Angle = 0.0;
+        AboutLogoScale.ScaleX = 1.0;
+        AboutLogoScale.ScaleY = 1.0;
+        AboutLogoShake.X = 0.0;
+        AboutLogoShake.Y = 0.0;
     }
 
     private void LaunchEasterEggSparkles() => _ = SpawnEasterEggSparklesCore();
