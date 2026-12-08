@@ -399,7 +399,8 @@
                                                    TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                     </DockPanel>
                                     <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}"
-                                            BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,8,0,10">
+                                            BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,8,0,10"
+                                            MinHeight="62">
                                         <TextBlock x:Name="EasterEggSubtitleText" FontFamily="{StaticResource MonoFont}"
                                                    FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" />
                                     </Border>

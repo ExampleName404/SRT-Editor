@@ -19,6 +19,9 @@ public partial class EditorSettingsWindow : Window
     private const string GitHubProfileUrl = "https://github.com/ExampleName404";
     private const string GitHubRepoUrl = "https://github.com/ExampleName404/SRT-Editor";
     private const int EasterEggUnlockClicks = 5;
+    private const int MaxActiveSparkles = 160;
+    private const int SparkleBurstCount = 16;
+    private const int TypewriterCharsPerTick = 2;
 
     private sealed record ShortcutRow(string Keys, string Description);
 
@@ -49,6 +52,7 @@ public partial class EditorSettingsWindow : Window
 
     private readonly EditorViewModel editor;
     private readonly DispatcherTimer glassSaveTimer;
+    private readonly DispatcherTimer easterEggTypewriterTimer;
     private CancellationTokenSource? modelOperation;
     private bool closeAfterModelOperation;
     private bool settingsWereReset;
@@ -60,6 +64,9 @@ public partial class EditorSettingsWindow : Window
     private int easterEggTakeIndex;
     private int easterEggTakeCounter;
     private bool easterEggUnlocked;
+    private double logoTargetAngle;
+    private string easterEggFullText = "";
+    private int easterEggTypedLength;
 
     internal bool SettingsWereReset => settingsWereReset;
 
@@ -96,6 +103,8 @@ public partial class EditorSettingsWindow : Window
         this.editor = editor;
         glassSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
         glassSaveTimer.Tick += (_, _) => FlushGlassTransparencySave();
+        easterEggTypewriterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        easterEggTypewriterTimer.Tick += (_, _) => StepEasterEggTypewriterCore();
         InitializeComponent();
         LiquidGlassWindow.Apply(this);
         WindowPlacement.Attach(this, WindowPlacement.SettingsKey, allowResize: true, shouldSave: () => !settingsWereReset);
@@ -827,6 +836,7 @@ public partial class EditorSettingsWindow : Window
     {
         if (modelOperation is null)
         {
+            easterEggTypewriterTimer.Stop();
             FlushGlassTransparencySave();
             return;
         }
@@ -941,6 +951,7 @@ public partial class EditorSettingsWindow : Window
 
     internal void HideEasterEggCore()
     {
+        easterEggTypewriterTimer.Stop();
         EasterEggConfettiCanvas.Children.Clear();
         EasterEggCard.Visibility = Visibility.Collapsed;
         SetAboutStatus("");
@@ -952,10 +963,60 @@ public partial class EditorSettingsWindow : Window
         EasterEggCard.Visibility = Visibility.Visible;
         easterEggTakeCounter++;
         EasterEggTakeCounter.Text = $"Дубль #{easterEggTakeCounter}";
-        EasterEggSubtitleText.Text = $"{easterEggTakeCounter}\n{EasterEggTakes[easterEggTakeIndex]}";
+
+        string fullText = $"{easterEggTakeCounter}\n{EasterEggTakes[easterEggTakeIndex]}";
+        bool animateTyping = IsLoaded && IsVisible && SystemParameters.ClientAreaAnimation;
+        StartEasterEggTypewriterCore(fullText, immediate: !animateTyping);
 
         if ((animateReveal || wasCollapsed) && IsLoaded && IsVisible)
             LiquidGlassWindow.AnimateReveal(EasterEggCard, offsetY: 8, durationMs: 200, startOpacity: 0.45);
+    }
+
+    internal void StartEasterEggTypewriterCore(string fullText, bool immediate = false)
+    {
+        easterEggTypewriterTimer.Stop();
+        easterEggFullText = fullText;
+        if (immediate || string.IsNullOrEmpty(fullText))
+        {
+            easterEggTypedLength = fullText.Length;
+            EasterEggSubtitleText.Text = fullText;
+            return;
+        }
+
+        int firstLineEnd = fullText.IndexOf('\n');
+        easterEggTypedLength = firstLineEnd >= 0 ? Math.Min(fullText.Length, firstLineEnd + 1) : 1;
+        UpdateTypedSubtitleDisplay();
+        if (easterEggTypedLength < easterEggFullText.Length)
+            easterEggTypewriterTimer.Start();
+    }
+
+    internal bool StepEasterEggTypewriterCore()
+    {
+        if (easterEggTypedLength >= easterEggFullText.Length)
+        {
+            easterEggTypewriterTimer.Stop();
+            EasterEggSubtitleText.Text = easterEggFullText;
+            return false;
+        }
+
+        easterEggTypedLength = Math.Min(easterEggFullText.Length, easterEggTypedLength + TypewriterCharsPerTick);
+        UpdateTypedSubtitleDisplay();
+
+        if (easterEggTypedLength >= easterEggFullText.Length)
+        {
+            easterEggTypewriterTimer.Stop();
+            EasterEggSubtitleText.Text = easterEggFullText;
+            return false;
+        }
+
+        return true;
+    }
+
+    private void UpdateTypedSubtitleDisplay()
+    {
+        EasterEggSubtitleText.Text = easterEggTypedLength < easterEggFullText.Length
+            ? easterEggFullText[..easterEggTypedLength] + "▌"
+            : easterEggFullText;
     }
 
     private void AnimateAboutLogo(bool fullSpin)
@@ -963,34 +1024,55 @@ public partial class EditorSettingsWindow : Window
         if (!SystemParameters.ClientAreaAnimation)
             return;
 
-        var pulse = new DoubleAnimation(1.0, fullSpin ? 1.16 : 1.09, TimeSpan.FromMilliseconds(130))
+        var scaleAnim = new DoubleAnimationUsingKeyFrames
         {
-            AutoReverse = true,
-            EasingFunction = EasterEggEase
+            FillBehavior = FillBehavior.Stop
         };
-        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
-        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
+        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(fullSpin ? 1.16 : 1.09,
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(110)), EasterEggEase));
+        scaleAnim.KeyFrames.Add(new EasingDoubleKeyFrame(1.0,
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(260)), EasterEggEase));
+        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim, HandoffBehavior.SnapshotAndReplace);
+        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim, HandoffBehavior.SnapshotAndReplace);
 
-        var spin = fullSpin
-            ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(520))
+        if (fullSpin)
+        {
+            logoTargetAngle += 360.0;
+            var spin = new DoubleAnimation
             {
-                FillBehavior = FillBehavior.Stop,
-                EasingFunction = EasterEggEase
-            }
-            : new DoubleAnimation(-7, 0, TimeSpan.FromMilliseconds(220))
-            {
-                FillBehavior = FillBehavior.Stop,
+                To = logoTargetAngle,
+                Duration = TimeSpan.FromMilliseconds(520),
                 EasingFunction = EasterEggEase
             };
-        AboutLogoRotate.BeginAnimation(RotateTransform.AngleProperty, spin);
+            AboutLogoRotate.BeginAnimation(RotateTransform.AngleProperty, spin, HandoffBehavior.SnapshotAndReplace);
+        }
+        else if (Math.Abs(AboutLogoRotate.Angle - logoTargetAngle) < 1.0)
+        {
+            var wobble = new DoubleAnimationUsingKeyFrames
+            {
+                FillBehavior = FillBehavior.Stop
+            };
+            wobble.KeyFrames.Add(new EasingDoubleKeyFrame(logoTargetAngle - 8.0,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85)), EasterEggEase));
+            wobble.KeyFrames.Add(new EasingDoubleKeyFrame(logoTargetAngle,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), EasterEggEase));
+            AboutLogoRotate.BeginAnimation(RotateTransform.AngleProperty, wobble, HandoffBehavior.SnapshotAndReplace);
+        }
     }
 
-    private void LaunchEasterEggSparkles()
-    {
-        if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation)
-            return;
+    private void LaunchEasterEggSparkles() => _ = SpawnEasterEggSparklesCore();
 
-        EasterEggConfettiCanvas.Children.Clear();
+    internal int SpawnEasterEggSparklesCore(bool bypassVisibilityCheck = false)
+    {
+        if (!bypassVisibilityCheck && (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation))
+            return EasterEggConfettiCanvas.Children.Count;
+
+        while (EasterEggConfettiCanvas.Children.Count + SparkleBurstCount > MaxActiveSparkles &&
+               EasterEggConfettiCanvas.Children.Count > 0)
+        {
+            EasterEggConfettiCanvas.Children.RemoveAt(0);
+        }
+
         double width = Math.Max(EasterEggCard.ActualWidth, 360);
         double height = Math.Max(EasterEggCard.ActualHeight, 120);
 
@@ -1004,39 +1086,49 @@ public partial class EditorSettingsWindow : Window
         ];
 
         var random = Random.Shared;
-        const int particleCount = 16;
-        for (int index = 0; index < particleCount; index++)
+        for (int index = 0; index < SparkleBurstCount; index++)
         {
             double size = random.Next(5, 9);
             System.Windows.Shapes.Shape particle = index % 2 == 0
                 ? new System.Windows.Shapes.Ellipse { Width = size, Height = size }
-                : new System.Windows.Shapes.Rectangle { Width = size, Height = size * 0.65, RadiusX = 1.5, RadiusY = 1.5 };
-            particle.Fill = palette[index % palette.Length];
+                : new System.Windows.Shapes.Rectangle { Width = size * 1.25, Height = size * 0.65, RadiusX = 1.5, RadiusY = 1.5 };
+            particle.Fill = palette[(index + random.Next(palette.Length)) % palette.Length];
             particle.IsHitTestVisible = false;
+            particle.RenderTransformOrigin = new Point(0.5, 0.5);
 
-            var transform = new TranslateTransform();
-            particle.RenderTransform = transform;
+            var translate = new TranslateTransform();
+            var rotate = new RotateTransform(random.Next(0, 360));
+            var group = new TransformGroup();
+            group.Children.Add(rotate);
+            group.Children.Add(translate);
+            particle.RenderTransform = group;
 
-            double startX = width * (0.12 + 0.76 * (index / (double)(particleCount - 1)));
-            double startY = random.Next(10, (int)Math.Max(18, height * 0.35));
+            double baseX = width * (0.10 + 0.80 * (index / (double)(SparkleBurstCount - 1)));
+            double startX = Math.Clamp(baseX + random.Next(-16, 17), 10, width - 16);
+            double startY = random.Next(8, (int)Math.Max(20, height * 0.45));
             Canvas.SetLeft(particle, startX);
             Canvas.SetTop(particle, startY);
             EasterEggConfettiCanvas.Children.Add(particle);
 
-            var duration = TimeSpan.FromMilliseconds(random.Next(550, 920));
-            double driftX = random.Next(-54, 55);
-            double driftY = random.Next(-22, 48);
+            var duration = TimeSpan.FromMilliseconds(random.Next(620, 1050));
+            double driftX = random.Next(-64, 65);
+            double driftY = random.Next(-28, 56);
+            double spinDelta = random.Next(-140, 141);
 
-            transform.BeginAnimation(TranslateTransform.XProperty,
+            translate.BeginAnimation(TranslateTransform.XProperty,
                 new DoubleAnimation(0, driftX, duration) { EasingFunction = EasterEggEase });
-            transform.BeginAnimation(TranslateTransform.YProperty,
+            translate.BeginAnimation(TranslateTransform.YProperty,
                 new DoubleAnimation(0, driftY, duration) { EasingFunction = EasterEggEase });
+            rotate.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(rotate.Angle, rotate.Angle + spinDelta, duration) { EasingFunction = EasterEggEase });
 
             var fade = new DoubleAnimation(0.95, 0.0, duration) { EasingFunction = EasterEggEase };
-            if (index == particleCount - 1)
-                fade.Completed += (_, _) => EasterEggConfettiCanvas.Children.Clear();
+            var capturedParticle = particle;
+            fade.Completed += (_, _) => EasterEggConfettiCanvas.Children.Remove(capturedParticle);
             particle.BeginAnimation(OpacityProperty, fade);
         }
+
+        return EasterEggConfettiCanvas.Children.Count;
     }
 
     private static SolidColorBrush MakeSparkleBrush(Color color)

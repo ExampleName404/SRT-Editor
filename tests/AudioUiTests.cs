@@ -197,9 +197,30 @@ internal static class AudioUiTests
         settings.NextEasterEggQuoteCore();
         Check.True(easterEggText.Text != firstQuote,
             "NextEasterEggQuoteCore cycles to another secret SRT take.");
+
+        int firstBurst = settings.SpawnEasterEggSparklesCore(bypassVisibilityCheck: true);
+        int secondBurst = settings.SpawnEasterEggSparklesCore(bypassVisibilityCheck: true);
+        int cappedBurst = secondBurst;
+        for (int burst = 0; burst < 12; burst++)
+            cappedBurst = settings.SpawnEasterEggSparklesCore(bypassVisibilityCheck: true);
+        var sparkleCanvas = (Canvas)settings.FindName("EasterEggConfettiCanvas");
+        Check.True(firstBurst == 16 && secondBurst == 32 && cappedBurst <= 160 &&
+                   sparkleCanvas.Children.Count == cappedBurst,
+            "Spawning new Easter egg sparkle bursts layers onto active particles up to the safety cap instead of resetting them.");
+
+        const string sampleTake = "9\n00:00:01,000 --> 00:00:02,000\nПроверка печати";
+        settings.StartEasterEggTypewriterCore(sampleTake, immediate: false);
+        Check.True(easterEggText.Text.EndsWith('▌') && easterEggText.Text.Length < sampleTake.Length + 2,
+            "Typewriter effect reveals the header first and shows a live typing cursor.");
+        while (settings.StepEasterEggTypewriterCore())
+        {
+        }
+        Check.True(easterEggText.Text == sampleTake,
+            "Typewriter finishes cleanly with the complete SRT text and removes the trailing cursor.");
+
         settings.HideEasterEggCore();
-        Check.True(easterEggCard.Visibility == Visibility.Collapsed,
-            "HideEasterEggCore dismisses the Easter egg card cleanly.");
+        Check.True(easterEggCard.Visibility == Visibility.Collapsed && sparkleCanvas.Children.Count == 0,
+            "HideEasterEggCore dismisses the Easter egg card and clears active particles.");
 
         settingsTabs.SelectedItem = editorTab;
         settingsContent.Measure(new Size(820, 760));
