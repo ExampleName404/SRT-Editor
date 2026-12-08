@@ -9,9 +9,9 @@
                 BorderThickness="1" CornerRadius="14" Effect="{StaticResource GlassFloatShadow}" IsHitTestVisible="False" />
         <Grid Margin="10,7">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.45*" MinWidth="380" />
+                <ColumnDefinition x:Name="WaveformColumn" Width="1.45*" MinWidth="380" />
                 <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="0.85*" MinWidth="180" />
+                <ColumnDefinition x:Name="CaptionColumn" Width="0.85*" MinWidth="180" />
             </Grid.ColumnDefinitions>
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -193,7 +193,7 @@
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
                                 <TextBlock Text="Громкость" Style="{StaticResource Caption}"
                                            VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <Slider Style="{StaticResource AudioSlider}" Width="86" Minimum="0" Maximum="1"
+                                <Slider x:Name="VolumeSlider" Style="{StaticResource AudioSlider}" Width="86" Minimum="0" Maximum="1"
                                         SmallChange="0.05" LargeChange="0.1" Value="{Binding Volume, Mode=TwoWay}"
                                         AutomationProperties.Name="Громкость" />
                             </StackPanel>
@@ -254,6 +254,7 @@
                 </Grid>
             </Grid>
             <GridSplitter x:Name="AudioColumnsSplitter" Grid.Column="1" Style="{StaticResource VerticalGlassSplitter}"
+                          DragCompleted="AudioColumnsSplitter_DragCompleted"
                           ToolTip="Перетащите, чтобы изменить ширину волны и текста субтитров"
                           AutomationProperties.Name="Ширина волны и текста субтитров" />
             <Border Grid.Column="2" Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"

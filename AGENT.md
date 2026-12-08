@@ -25,7 +25,7 @@
 - `CueComparison.cs`, `InlineDiff.cs`, `InlinePreview.cs` — сопоставление блоков по `Guid` и нормализованным ключам, посимвольный diff и раскраска `RichTextBox`.
 - `VersionStore.cs` — локальные JSON-снимки в `cache\versions`, быстрое чтение заголовка `TryReadHeader`, устойчивый `Clear()`.
 - `AppPaths.cs` — единая точка путей хранения: `%LocalAppData%\SRT Editor` (`settings.json`, `versions\`, `models\`, `crash.log`), `%TEMP%\SrtEditor\audio`; разовая миграция старой папки `cache` рядом с EXE (`MigrateLegacyCacheIfNeeded`, без перезаписи существующих файлов), подсчёт объёма (`ReadSummary`) и раздельная очистка (`ClearDownloadedModels`, `ClearCrashLog`, `ClearTempAudio`). Тесты подменяют каталог через `SetDataDirectoryForTests` (в `tests/Program.cs`), чтобы не трогать реальный AppData.
-- `EditorPreferences.cs` — атомарная запись настроек в `AppPaths.SettingsPath` (включая `splitTimeInput`, `magneticSnap`, модель и каталог Whisper), `Reset()` для сброса.
+- `EditorPreferences.cs` — атомарная запись настроек в `AppPaths.SettingsPath` (`splitTimeInput`, `magneticSnap`, модель и каталог Whisper, громкость `audioVolume`, геометрия окон `windows`, раскладка сплиттеров `layout`, последние файлы и каталоги диалогов), `ResolveInitialDirectory` и `Reset()` для сброса.
 
 ### Аудио и волновая форма
 - `AudioPlayback.cs` — WASAPI-воспроизведение, таймаут загрузки, синхронный вывод субтитров с учётом смещения `SubtitleOffsetMilliseconds` (`audioMs = srtMs + offsetMs`), отказоустойчивое `StopOutput`/`ReleaseOutput`.
@@ -45,6 +45,7 @@
 ### UI и тема Liquid Glass
 - `App.xaml`, `App.xaml.cs` — входная точка, глобальный `DispatcherUnhandledException` с записью в `cache\crash.log`. **Не подключает системную тему Windows!**
 - `LiquidGlassWindow.cs` — Win11 DWM Acrylic backdrop (`DWMWA_SYSTEMBACKDROP_TYPE = 3`), тёмная рамка и скругление углов с fallback для Win10 (и подключение `ShiftToolTip.Attach(window)`).
+- `WindowPlacement.cs` — сохранение и восстановление размеров, положения и максимизации всех окон (`main`, `settings`, `versions`, `transcription`) с проверкой видимости в рабочих областях текущих мониторов (`ClampToWorkAreas`, `GetMonitorWorkAreas`).
 - `ShiftToolTip.cs` — глобальное ограничение всплывающих подсказок (`ToolTipService.ToolTipOpeningEvent` для `UIElement` и `ContentElement`): подсказки отображаются только при зажатом одном `Shift` без нажатых кнопок мыши, поддерживают показ по удержанию `Shift` над уже наведённым элементом и мгновенно закрываются при клике, колесе мыши (`Shift+колесо`) или отпускании `Shift`.
 - `EditorTheme.xaml` — полная автономная дизайн-система **Liquid Glass** (все кисти/градиенты/тени заморожены через `po:Freeze="True"`).
 - `MainWindow.xaml(.cs)`, `TimecodeInput.xaml(.cs)`, `EditorSettingsWindow.xaml(.cs)`, `VersionHistoryWindow.xaml(.cs)`, `TranscriptionWindow.xaml(.cs)` — окна и контролы.
@@ -88,7 +89,7 @@ $env:NUGET_PACKAGES = "$env:LOCALAPPDATA\Temp\srt-editor-cli\packages"
   ```powershell
   & "$env:DOTNET_ROOT\dotnet.exe" build .\tests\SrtEditor.Tests.csproj -c Release --no-restore -p:TreatWarningsAsErrors=true --no-incremental
   ```
-- **Запуск всех 11 наборов тестов (`tests/Program.cs`):**
+- **Запуск всех 12 наборов тестов (`tests/Program.cs`):**
   ```powershell
   & "$env:DOTNET_ROOT\dotnet.exe" run --project .\tests\SrtEditor.Tests.csproj -c Release --no-build
   ```
@@ -117,3 +118,4 @@ $env:NUGET_PACKAGES = "$env:LOCALAPPDATA\Temp\srt-editor-cli\packages"
 - **v1.1.0:** Серия релиза поднята до `1.1` (`SrtReleaseSeries = 1.1` в [SrtEditor.csproj](SrtEditor.csproj), `User-Agent: SrtEditor/1.1` в [WhisperModel.cs](WhisperModel.cs)), папка сборок и счётчик `.srt-build` очищены от старых артефактов `1.0.*` для чистого релиза `1.1.0`.
 - **v1.0.90:** Данные перенесены из `cache` рядом с EXE в `%LocalAppData%\SRT Editor` ([AppPaths.cs](AppPaths.cs)) с автоматической миграцией. В [EditorSettingsWindow.xaml](EditorSettingsWindow.xaml) добавлен раздел «Локальные файлы и кэш»: кнопка «Локальные файлы» (Проводник), «Открыть папку» моделей, сводка объёма и раздельные кнопки «Очистить историю», «Очистить модели», «Сбросить настройки», «Очистить всё».
 - **v1.0.88:** Заменена иконка приложения везде (`Assets/SrtEditor.ico`, [bin/windows-x64/SrtEditor-icon.png](bin/windows-x64/SrtEditor-icon.png), ресурс EXE и все окна WPF) на новый логотип **SRT** с полностью прозрачным фоном и 7 вложенными размерами (16–256 px).
+- **v1.1+:** Добавлено полное сохранение состояния сессии в `settings.json` ([EditorPreferences.cs](EditorPreferences.cs), [WindowPlacement.cs](WindowPlacement.cs)): размеры, позиция и развёрнутое состояние всех окон (с зажимом в рабочую область подключённых мониторов), состояние и высота аудиопанели, пропорции разделителей списков/волны, громкость плеера, автоматическое восстановление последних открытых `.srt`, `.txt` и аудиофайлов, а также запоминание последних каталогов для всех диалогов открытия/сохранения.

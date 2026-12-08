@@ -14,6 +14,9 @@ public partial class EditorSettingsWindow : Window
     private readonly EditorViewModel editor;
     private CancellationTokenSource? modelOperation;
     private bool closeAfterModelOperation;
+    private bool settingsWereReset;
+
+    internal bool SettingsWereReset => settingsWereReset;
 
     private sealed record ModelRow(WhisperModelInfo Model, bool Installed)
     {
@@ -28,6 +31,7 @@ public partial class EditorSettingsWindow : Window
         this.editor = editor;
         InitializeComponent();
         LiquidGlassWindow.Apply(this);
+        WindowPlacement.Attach(this, WindowPlacement.SettingsKey, allowResize: false, shouldSave: () => !settingsWereReset);
         TimeInputMode.SelectedIndex = editor.SplitTimeInput ? 1 : 0;
         TimeInputMode.SelectionChanged += TimeInputMode_SelectionChanged;
         CacheFolder.Text = AppPaths.DataDirectory;
@@ -50,6 +54,7 @@ public partial class EditorSettingsWindow : Window
         try
         {
             EditorPreferences.SaveWhisperModelId(model.Id);
+            settingsWereReset = false;
             ModelStatus.Text = $"Выбрана модель Whisper {model.Name}.";
             RefreshStorageSummary();
         }
@@ -108,6 +113,7 @@ public partial class EditorSettingsWindow : Window
         try
         {
             EditorPreferences.SaveWhisperModelDirectory(path);
+            settingsWereReset = false;
             ModelStatus.Text = "Папка моделей изменена.";
             RefreshModelRows();
             RefreshStorageSummary();
@@ -248,6 +254,7 @@ public partial class EditorSettingsWindow : Window
         try
         {
             EditorPreferences.SaveSplitTimeInput(editor.SplitTimeInput);
+            settingsWereReset = false;
             TimeInputStatus.Visibility = Visibility.Collapsed;
             RefreshStorageSummary();
         }
@@ -380,6 +387,7 @@ public partial class EditorSettingsWindow : Window
         try
         {
             bool deleted = EditorPreferences.Reset();
+            settingsWereReset = true;
             ResetPreferencesUi();
             CacheStatus.Text = deleted ? "Настройки сброшены к исходным." : "Файл настроек уже отсутствует.";
             RefreshStorageSummary();
@@ -400,6 +408,7 @@ public partial class EditorSettingsWindow : Window
             int versions = editor.ClearVersions();
             int models = AppPaths.ClearDownloadedModels(WhisperModel.DirectoryPath);
             bool settingsDeleted = EditorPreferences.Reset();
+            settingsWereReset = true;
             bool crashCleared = AppPaths.ClearCrashLog();
             int tempAudio = AppPaths.ClearTempAudio();
 

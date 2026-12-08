@@ -68,6 +68,7 @@ public partial class MainWindow
             return;
 
         voiceover.Reset();
+        EditorPreferences.SaveLastVoiceoverFile(null);
         VoiceoverPanel.Text = voiceover.Text;
         VoiceoverStatus.Text = "Создан новый текст.";
         UpdateDocumentChrome();
@@ -82,13 +83,20 @@ public partial class MainWindow
             return;
         }
 
-        var dialog = new OpenFileDialog { Filter = TextFileFilter, DefaultExt = ".txt", CheckFileExists = true };
+        var dialog = new OpenFileDialog
+        {
+            Filter = TextFileFilter,
+            DefaultExt = ".txt",
+            CheckFileExists = true,
+            InitialDirectory = ResolveOpenVoiceoverInitialDirectory()
+        };
         if (dialog.ShowDialog(this) != true || !ConfirmVoiceoverChange())
             return;
 
         try
         {
             voiceover.Open(dialog.FileName);
+            EditorPreferences.SaveLastVoiceoverFile(dialog.FileName);
             VoiceoverPanel.Text = voiceover.Text;
             VoiceoverStatus.Text = "Текст открыт.";
             UpdateDocumentChrome();
@@ -118,7 +126,11 @@ public partial class MainWindow
             {
                 var dialog = new SaveFileDialog
                 {
-                    Filter = TextFileFilter, DefaultExt = ".txt", AddExtension = true, OverwritePrompt = true,
+                    Filter = TextFileFilter,
+                    DefaultExt = ".txt",
+                    AddExtension = true,
+                    OverwritePrompt = true,
+                    InitialDirectory = ResolveSaveVoiceoverInitialDirectory(),
                     FileName = name
                 };
                 if (dialog.ShowDialog(this) != true)
@@ -135,6 +147,7 @@ public partial class MainWindow
             try
             {
                 voiceover.Save(path);
+                EditorPreferences.SaveLastVoiceoverFile(path);
                 VoiceoverStatus.Text = "Текст сохранён.";
                 UpdateDocumentChrome();
                 return true;

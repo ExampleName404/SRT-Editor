@@ -188,9 +188,9 @@
             <TabItem x:Name="SubtitlesTab" Header="Субтитры">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.65*" MinWidth="420" />
+                        <ColumnDefinition x:Name="SubtitlesListColumn" Width="1.65*" MinWidth="420" />
                         <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="*" MinWidth="200" />
+                        <ColumnDefinition x:Name="PreviewColumn" Width="*" MinWidth="200" />
                     </Grid.ColumnDefinitions>
 
                     <!-- Left Content Pane: Subtitles -->
@@ -365,6 +365,7 @@
 
                     <!-- Vertical Splitter between Subtitles & Preview -->
                     <GridSplitter x:Name="SubtitlesSplitter" Grid.Column="1" Style="{StaticResource VerticalGlassSplitter}"
+                                  DragCompleted="SubtitlesSplitter_DragCompleted"
                                   ToolTip="Перетащите, чтобы изменить ширину списка и предпросмотра"
                                   AutomationProperties.Name="Ширина списка и предпросмотра" />
 
@@ -445,6 +446,7 @@
         <GridSplitter x:Name="AudioSplitter" Grid.Row="2" Visibility="Collapsed" Margin="128,6,0,4"
                       Height="20" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
                       ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                      DragCompleted="AudioSplitter_DragCompleted"
                       ToolTip="Перетащите, чтобы изменить высоту панели"
                       AutomationProperties.Name="Высота панели аудио">
             <GridSplitter.Template>

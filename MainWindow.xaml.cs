@@ -26,16 +26,25 @@ public partial class MainWindow : Window
     {
         Interval = TimeSpan.FromMilliseconds(80)
     };
+    private readonly WindowPlacementTracker placement;
     private Point dragOrigin;
     private CueRow? draggedCue;
     private ListBoxItem? dropMarker;
     private Guid? diffRestoreTarget;
     private GridLength? previousAudioHeight;
+    private WindowBounds? closingBounds;
+    private double? savedAudioPanelRatio;
+    private bool hasUserLayoutChange;
+    private bool suppressStateSaveUntilChanged;
 
     public MainWindow()
     {
         InitializeComponent();
         LiquidGlassWindow.Apply(this);
+        placement = WindowPlacement.Attach(this, WindowPlacement.MainKey, allowResize: true, saveOnClose: false);
+        LocationChanged += (_, _) => MarkWindowStateDirtyIfLoaded();
+        SizeChanged += (_, _) => MarkWindowStateDirtyIfLoaded();
+        StateChanged += (_, _) => MarkWindowStateDirtyIfLoaded();
         DataContext = editor;
         editor.PropertyChanged += Editor_PropertyChanged;
         editor.CuesChanged += SoundPanel.UpdateCues;
@@ -43,6 +52,9 @@ public partial class MainWindow : Window
         editRefreshTimer.Tick += (_, _) => RefreshPendingEdits();
         SoundPanel.OpenAudioRequested += OpenAudio;
         SoundPanel.AudioFileDropped += LoadAudioFile;
+        SoundPanel.AudioClosedByUser += OnAudioClosedByUser;
+        SoundPanel.LayoutChanged += SaveCurrentLayout;
+        SoundPanel.VolumeChangedByUser += () => suppressStateSaveUntilChanged = false;
         SoundPanel.TranscriptionRequested += TranscribeAudio;
         SoundPanel.MarkerDragStarted += StartMarkerDrag;
         SoundPanel.MarkerDragMoved += MoveMarkerDrag;
@@ -50,13 +62,91 @@ public partial class MainWindow : Window
         VoiceoverPanel.DraftChanged += VoiceoverChanged;
         VoiceoverPanel.BuildRequested += BuildVoiceoverCues;
         VoiceoverPanel.AutoMarkText = voiceover.MarkAutomatically;
-        editor.New();
-        SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
+        RestoreLayoutPreferences();
+        RestoreStartupDocuments();
         UpdateDocumentChrome();
     }
 
-    private void New_Click(object sender, RoutedEventArgs e) => NewActiveDocument();
-    private void Open_Click(object sender, RoutedEventArgs e) => OpenActiveDocument();
+    private void MarkWindowStateDirtyIfLoaded()
+    {
+        if (IsLoaded)
+            suppressStateSaveUntilChanged = false;
+    }
+
+    private void RestoreLayoutPreferences()
+    {
+        var layout = EditorPreferences.ReadMainLayout();
+        if (layout.SubtitlesListRatio is { } subtitlesRatio)
+            ApplySubtitlesListRatio(subtitlesRatio);
+
+        savedAudioPanelRatio = layout.AudioPanelRatio;
+        if (layout.AudioPanelOpen)
+            SetAudioPanelOpen(true, persist: false);
+    }
+
+    private void RestoreStartupDocuments()
+    {
+        string? lastSrt = EditorPreferences.ReadLastSrtFile();
+        if (lastSrt is not null)
+        {
+            if (File.Exists(lastSrt))
+            {
+                try
+                {
+                    editor.Open(lastSrt);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                                 FormatException or DecoderFallbackException)
+                {
+                    editor.New();
+                    editor.Status = $"Не удалось открыть последний файл: {exception.Message}";
+                }
+            }
+            else
+            {
+                EditorPreferences.SaveLastSrtFile(null);
+                editor.New();
+            }
+        }
+        else
+        {
+            editor.New();
+        }
+
+        string? lastVoiceover = EditorPreferences.ReadLastVoiceoverFile();
+        if (lastVoiceover is not null)
+        {
+            if (File.Exists(lastVoiceover))
+            {
+                try
+                {
+                    voiceover.Open(lastVoiceover);
+                    VoiceoverPanel.Text = voiceover.Text;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DecoderFallbackException)
+                {
+                    voiceover.Reset();
+                    VoiceoverPanel.Text = voiceover.Text;
+                }
+            }
+            else
+            {
+                EditorPreferences.SaveLastVoiceoverFile(null);
+            }
+        }
+
+        SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
+
+        string? lastAudio = EditorPreferences.ReadLastAudioFile();
+        if (lastAudio is not null)
+        {
+            if (File.Exists(lastAudio))
+                SoundPanel.Open(lastAudio, editor.Rows.Select(row => row.Data));
+            else
+                EditorPreferences.SaveLastAudioFile(null);
+        }
+    }
+
     private void OpenAudio()
     {
         var dialog = new OpenFileDialog
@@ -64,7 +154,7 @@ public partial class MainWindow : Window
             Title = "Открыть аудиофайл",
             Filter = AudioFilter,
             CheckFileExists = true,
-            InitialDirectory = Path.GetDirectoryName(editor.FilePath) ?? ""
+            InitialDirectory = ResolveOpenAudioInitialDirectory()
         };
         if (dialog.ShowDialog(this) == true)
             LoadAudioFile(dialog.FileName);
@@ -72,9 +162,48 @@ public partial class MainWindow : Window
 
     private void LoadAudioFile(string path)
     {
+        EditorPreferences.SaveLastAudioFile(path);
         SoundPanel.SetSelectedCue(editor.Selected?.Data.Id);
         SoundPanel.Open(path, editor.Rows.Select(row => row.Data));
     }
+
+    private void OnAudioClosedByUser() => EditorPreferences.SaveLastAudioFile(null);
+
+    internal string ResolveOpenSrtInitialDirectory() =>
+        EditorPreferences.ResolveInitialDirectory(
+            EditorPreferences.ReadLastSrtDirectory(),
+            Path.GetDirectoryName(editor.FilePath),
+            EditorPreferences.ReadLastDirectory());
+
+    internal string ResolveSaveSrtInitialDirectory() =>
+        EditorPreferences.ResolveInitialDirectory(
+            Path.GetDirectoryName(editor.FilePath),
+            EditorPreferences.ReadLastSrtDirectory(),
+            EditorPreferences.ReadLastDirectory());
+
+    internal string ResolveOpenAudioInitialDirectory() =>
+        EditorPreferences.ResolveInitialDirectory(
+            EditorPreferences.ReadLastAudioDirectory(),
+            Path.GetDirectoryName(SoundPanel.CurrentFilePath),
+            Path.GetDirectoryName(editor.FilePath),
+            EditorPreferences.ReadLastDirectory());
+
+    internal string ResolveOpenVoiceoverInitialDirectory() =>
+        EditorPreferences.ResolveInitialDirectory(
+            EditorPreferences.ReadLastVoiceoverDirectory(),
+            Path.GetDirectoryName(voiceover.FilePath),
+            Path.GetDirectoryName(editor.FilePath),
+            EditorPreferences.ReadLastDirectory());
+
+    internal string ResolveSaveVoiceoverInitialDirectory() =>
+        EditorPreferences.ResolveInitialDirectory(
+            Path.GetDirectoryName(voiceover.FilePath),
+            EditorPreferences.ReadLastVoiceoverDirectory(),
+            Path.GetDirectoryName(editor.FilePath),
+            EditorPreferences.ReadLastDirectory());
+
+    private void New_Click(object sender, RoutedEventArgs e) => NewActiveDocument();
+    private void Open_Click(object sender, RoutedEventArgs e) => OpenActiveDocument();
 
     private void TranscribeAudio(string audioPath)
     {
@@ -90,21 +219,34 @@ public partial class MainWindow : Window
     private void ToggleAudioPanel_Click(object sender, RoutedEventArgs e) =>
         SetAudioPanelOpen(SoundPanel.Visibility == Visibility.Collapsed);
 
-    private void SetAudioPanelOpen(bool open)
+    private void SetAudioPanelOpen(bool open, bool persist = true)
     {
         if (open)
         {
-            if (previousAudioHeight is null)
+            if (previousAudioHeight is null && savedAudioPanelRatio is { } ratio)
             {
-                double editorHeight = Math.Max(EditorRow.MinHeight, EditorRow.ActualHeight - DefaultAudioPanelHeight);
-                EditorRow.Height = new GridLength(editorHeight, GridUnitType.Star);
+                double clamped = Math.Clamp(ratio, EditorPreferences.MinAudioPanelRatio, EditorPreferences.MaxAudioPanelRatio);
+                EditorRow.Height = new GridLength(1.0 - clamped, GridUnitType.Star);
+                AudioRow.Height = new GridLength(clamped, GridUnitType.Star);
+            }
+            else
+            {
+                if (previousAudioHeight is null)
+                {
+                    double editorHeight = Math.Max(EditorRow.MinHeight, EditorRow.ActualHeight - DefaultAudioPanelHeight);
+                    EditorRow.Height = new GridLength(editorHeight, GridUnitType.Star);
+                }
+
+                AudioRow.Height = previousAudioHeight ?? new GridLength(DefaultAudioPanelHeight, GridUnitType.Star);
             }
 
-            AudioRow.Height = previousAudioHeight ?? new GridLength(DefaultAudioPanelHeight, GridUnitType.Star);
             AudioRow.MinHeight = MinimumAudioPanelHeight;
         }
         else
         {
+            if (ReadCurrentAudioPanelRatio() is { } currentRatio)
+                savedAudioPanelRatio = currentRatio;
+
             previousAudioHeight = AudioRow.Height;
             AudioRow.MinHeight = 0;
             AudioRow.Height = new GridLength(0);
@@ -114,6 +256,107 @@ public partial class MainWindow : Window
         AudioDisclosure.Content = open ? "Скрыть аудио" : "Показать аудио";
         if (open && IsLoaded && IsVisible)
             LiquidGlassWindow.AnimateReveal(SoundPanel, offsetY: 20, durationMs: 240, startOpacity: 0.0);
+
+        if (persist)
+        {
+            hasUserLayoutChange = true;
+            suppressStateSaveUntilChanged = false;
+            EditorPreferences.SaveMainLayout(CaptureLayoutPreferences());
+        }
+    }
+
+    private void SubtitlesSplitter_DragCompleted(object sender, DragCompletedEventArgs e) => SaveCurrentLayout();
+
+    private void AudioSplitter_DragCompleted(object sender, DragCompletedEventArgs e) => SaveCurrentLayout();
+
+    private void SaveCurrentLayout()
+    {
+        if (SoundPanel.Visibility == Visibility.Visible && ReadCurrentAudioPanelRatio() is { } ratio)
+            savedAudioPanelRatio = ratio;
+
+        hasUserLayoutChange = true;
+        suppressStateSaveUntilChanged = false;
+        EditorPreferences.SaveMainLayout(CaptureLayoutPreferences());
+    }
+
+    private MainLayoutPreferences CaptureLayoutPreferences()
+    {
+        bool audioOpen = SoundPanel.Visibility == Visibility.Visible;
+        double? audioRatio = audioOpen ? ReadCurrentAudioPanelRatio() : savedAudioPanelRatio;
+        return new MainLayoutPreferences(audioOpen, audioRatio, ReadSubtitlesListRatio(), SoundPanel.GetWaveColumnRatio());
+    }
+
+    private double? ReadCurrentAudioPanelRatio()
+    {
+        double editorHeight = EditorRow.ActualHeight;
+        double audioHeight = AudioRow.ActualHeight;
+        if (editorHeight > 0 && audioHeight > 0)
+        {
+            return Math.Clamp(audioHeight / (editorHeight + audioHeight),
+                EditorPreferences.MinAudioPanelRatio, EditorPreferences.MaxAudioPanelRatio);
+        }
+
+        if (EditorRow.Height.IsStar && AudioRow.Height.IsStar &&
+            EditorRow.Height.Value > 0 && AudioRow.Height.Value > 0)
+        {
+            double total = EditorRow.Height.Value + AudioRow.Height.Value;
+            return Math.Clamp(AudioRow.Height.Value / total,
+                EditorPreferences.MinAudioPanelRatio, EditorPreferences.MaxAudioPanelRatio);
+        }
+
+        return savedAudioPanelRatio;
+    }
+
+    private double ReadSubtitlesListRatio()
+    {
+        double left = SubtitlesListColumn.ActualWidth;
+        double right = PreviewColumn.ActualWidth;
+        if (left > 0 && right > 0)
+        {
+            return Math.Clamp(left / (left + right),
+                EditorPreferences.MinSubtitlesListRatio, EditorPreferences.MaxSubtitlesListRatio);
+        }
+
+        if (SubtitlesListColumn.Width.IsStar && PreviewColumn.Width.IsStar &&
+            SubtitlesListColumn.Width.Value > 0 && PreviewColumn.Width.Value > 0)
+        {
+            double total = SubtitlesListColumn.Width.Value + PreviewColumn.Width.Value;
+            return Math.Clamp(SubtitlesListColumn.Width.Value / total,
+                EditorPreferences.MinSubtitlesListRatio, EditorPreferences.MaxSubtitlesListRatio);
+        }
+
+        return EditorPreferences.DefaultSubtitlesListRatio;
+    }
+
+    private void ApplySubtitlesListRatio(double? ratio)
+    {
+        if (ratio is { } value && double.IsFinite(value))
+        {
+            double clamped = Math.Clamp(value, EditorPreferences.MinSubtitlesListRatio, EditorPreferences.MaxSubtitlesListRatio);
+            SubtitlesListColumn.Width = new GridLength(clamped, GridUnitType.Star);
+            PreviewColumn.Width = new GridLength(1.0 - clamped, GridUnitType.Star);
+        }
+        else
+        {
+            SubtitlesListColumn.Width = new GridLength(1.65, GridUnitType.Star);
+            PreviewColumn.Width = new GridLength(1.0, GridUnitType.Star);
+        }
+    }
+
+    private void ResetLayoutToDefaults()
+    {
+        ApplySubtitlesListRatio(null);
+        savedAudioPanelRatio = null;
+        previousAudioHeight = null;
+        if (SoundPanel.Visibility == Visibility.Visible)
+        {
+            double editorHeight = Math.Max(EditorRow.MinHeight, EditorRow.ActualHeight - DefaultAudioPanelHeight);
+            EditorRow.Height = new GridLength(editorHeight, GridUnitType.Star);
+            AudioRow.Height = new GridLength(DefaultAudioPanelHeight, GridUnitType.Star);
+        }
+
+        hasUserLayoutChange = false;
+        suppressStateSaveUntilChanged = true;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e) => SaveActiveDocument();
@@ -149,8 +392,11 @@ public partial class MainWindow : Window
 
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        new EditorSettingsWindow(editor) { Owner = this }.ShowDialog();
+        var dialog = new EditorSettingsWindow(editor) { Owner = this };
+        dialog.ShowDialog();
         SoundPanel.RefreshPreferences();
+        if (dialog.SettingsWereReset)
+            ResetLayoutToDefaults();
     }
 
     private void Editor_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -187,14 +433,23 @@ public partial class MainWindow : Window
     private void NewDocument()
     {
         if (ConfirmDocumentChange())
+        {
             editor.New();
+            EditorPreferences.SaveLastSrtFile(null);
+        }
     }
 
     private void OpenSrt_Click(object sender, RoutedEventArgs e) => OpenDocument();
 
     private void OpenDocument()
     {
-        var dialog = new OpenFileDialog { Filter = FileFilter, DefaultExt = ".srt", CheckFileExists = true };
+        var dialog = new OpenFileDialog
+        {
+            Filter = FileFilter,
+            DefaultExt = ".srt",
+            CheckFileExists = true,
+            InitialDirectory = ResolveOpenSrtInitialDirectory()
+        };
         if (dialog.ShowDialog(this) != true || !ConfirmDocumentChange())
             return;
 
@@ -206,6 +461,7 @@ public partial class MainWindow : Window
         try
         {
             editor.Open(path);
+            EditorPreferences.SaveLastSrtFile(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                                          FormatException or DecoderFallbackException)
@@ -267,6 +523,7 @@ public partial class MainWindow : Window
                     DefaultExt = ".srt",
                     AddExtension = true,
                     OverwritePrompt = true,
+                    InitialDirectory = ResolveSaveSrtInitialDirectory(),
                     FileName = suggestedName ?? (path is null ? "subtitles.srt" : Path.GetFileName(path))
                 };
                 if (dialog.ShowDialog(this) != true)
@@ -278,6 +535,7 @@ public partial class MainWindow : Window
             try
             {
                 editor.Save(path);
+                EditorPreferences.SaveLastSrtFile(path);
                 return true;
             }
             catch (ExternalSrtChangeException exception)
@@ -320,12 +578,24 @@ public partial class MainWindow : Window
         MessageBox.Show(this, $"{message}\n\n{exception.Message}", "SRT Editor",
             MessageBoxButton.OK, MessageBoxImage.Error);
 
-    private void Window_Closing(object? sender, CancelEventArgs e) =>
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
         e.Cancel = !ConfirmVoiceoverChange() || !ConfirmDocumentChange();
+        if (!e.Cancel)
+            closingBounds = placement.CaptureBounds();
+    }
 
     protected override void OnClosed(EventArgs e)
     {
         editRefreshTimer.Stop();
+        if (!suppressStateSaveUntilChanged)
+        {
+            var bounds = closingBounds ?? placement.CaptureBounds();
+            if (bounds.HasValue || hasUserLayoutChange)
+                EditorPreferences.SaveMainWindowState(bounds, CaptureLayoutPreferences(), SoundPanel.Volume);
+            else
+                SoundPanel.FlushPendingPreferences();
+        }
         SoundPanel.Close();
         base.OnClosed(e);
     }

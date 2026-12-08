@@ -25,13 +25,18 @@ internal static class Program
             ("Voiceover text editing", VoiceoverTextTests.Run),
             ("Automatic voiceover boundaries", VoiceoverAutoSplitTests.Run),
             ("Voiceover documents and tabs", VoiceoverDocumentTests.Run),
-            ("Whisper model cache", WhisperModelTests.Run)
+            ("Whisper model cache", WhisperModelTests.Run),
+            ("Window, layout, volume and file persistence", PersistenceTests.Run)
         ];
         int failed = 0;
         try
         {
-            foreach (var suite in suites)
+            for (int index = 0; index < suites.Length; index++)
             {
+                var suite = suites[index];
+                string suiteDirectory = Path.Combine(testDataDirectory, $"suite-{index:00}");
+                Directory.CreateDirectory(suiteDirectory);
+                AppPaths.SetDataDirectoryForTests(suiteDirectory);
                 try
                 {
                     suite.Run();

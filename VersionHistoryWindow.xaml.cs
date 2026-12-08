@@ -9,6 +9,7 @@ public partial class VersionHistoryWindow : Window
     {
         InitializeComponent();
         LiquidGlassWindow.Apply(this);
+        WindowPlacement.Attach(this, WindowPlacement.VersionsKey, allowResize: true);
         DocumentName.Text = fileName;
         DocumentName.ToolTip = fileName;
         VersionList.ItemsSource = versions;

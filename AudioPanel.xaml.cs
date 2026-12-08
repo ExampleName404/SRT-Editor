@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace SrtEditor;
 
@@ -31,6 +32,7 @@ public partial class AudioPanel : UserControl
         bool DetentBroken);
 
     private readonly AudioPlayback playback = new();
+    private readonly DispatcherTimer volumeSaveTimer;
     private WaveformViewport viewport = WaveformViewport.Full;
     private (double PointerX, WaveformViewport Viewport)? waveformPan;
     private MarkerDragState? markerDrag;
@@ -38,6 +40,7 @@ public partial class AudioPanel : UserControl
     private long offsetMilliseconds;
     private string lastValidOffsetText = "";
     private bool updatingOffsetInput;
+    private bool suppressVolumeSave;
     private string? positionErrorMessage;
     private string? offsetErrorMessage;
     private double previousProgress;
@@ -47,6 +50,9 @@ public partial class AudioPanel : UserControl
 
     internal event Action? OpenAudioRequested;
     internal event Action<string>? AudioFileDropped;
+    internal event Action? AudioClosedByUser;
+    internal event Action? LayoutChanged;
+    internal event Action? VolumeChangedByUser;
     internal event Action<string>? TranscriptionRequested;
     internal event Func<Guid, bool>? MarkerDragStarted;
     internal event Action<Guid, WaveformMarkerEdge, long, Guid?, WaveformMarkerEdge, long, bool, bool>? MarkerDragMoved;
@@ -55,11 +61,18 @@ public partial class AudioPanel : UserControl
     public AudioPanel()
     {
         InitializeComponent();
+        volumeSaveTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(250)
+        };
+        volumeSaveTimer.Tick += (_, _) => FlushPendingPreferences();
         PositionInput.TextChanged += (_, _) => ClearPositionError();
         playback.PropertyChanged += Playback_PropertyChanged;
         DataContext = playback;
         WaveDisplay.SetDuration(0);
         IsMagneticSnapEnabled = EditorPreferences.ReadMagneticSnap();
+        ApplyAudioVolumeFromPreferences();
+        ApplyWaveColumnRatio(EditorPreferences.ReadMainLayout().AudioWaveRatio);
         UpdateZoomControls();
     }
 
@@ -74,7 +87,75 @@ public partial class AudioPanel : UserControl
         }
     }
 
-    internal void RefreshPreferences() => IsMagneticSnapEnabled = EditorPreferences.ReadMagneticSnap();
+    internal string? CurrentFilePath => playback.FilePath;
+
+    internal double Volume
+    {
+        get => playback.Volume;
+        set => playback.Volume = Math.Clamp(value, 0.0, 1.0);
+    }
+
+    internal double GetWaveColumnRatio()
+    {
+        double left = WaveformColumn.ActualWidth;
+        double right = CaptionColumn.ActualWidth;
+        if (left > 0 && right > 0)
+            return Math.Clamp(left / (left + right), EditorPreferences.MinAudioWaveRatio, EditorPreferences.MaxAudioWaveRatio);
+
+        if (WaveformColumn.Width.IsStar && CaptionColumn.Width.IsStar &&
+            WaveformColumn.Width.Value > 0 && CaptionColumn.Width.Value > 0)
+        {
+            double total = WaveformColumn.Width.Value + CaptionColumn.Width.Value;
+            return Math.Clamp(WaveformColumn.Width.Value / total, EditorPreferences.MinAudioWaveRatio, EditorPreferences.MaxAudioWaveRatio);
+        }
+
+        return EditorPreferences.DefaultAudioWaveRatio;
+    }
+
+    internal void ApplyWaveColumnRatio(double? ratio)
+    {
+        if (ratio is { } value && double.IsFinite(value))
+        {
+            double clamped = Math.Clamp(value, EditorPreferences.MinAudioWaveRatio, EditorPreferences.MaxAudioWaveRatio);
+            WaveformColumn.Width = new GridLength(clamped, GridUnitType.Star);
+            CaptionColumn.Width = new GridLength(1.0 - clamped, GridUnitType.Star);
+        }
+        else
+        {
+            WaveformColumn.Width = new GridLength(1.45, GridUnitType.Star);
+            CaptionColumn.Width = new GridLength(0.85, GridUnitType.Star);
+        }
+    }
+
+    internal void FlushPendingPreferences()
+    {
+        if (!volumeSaveTimer.IsEnabled)
+            return;
+
+        volumeSaveTimer.Stop();
+        EditorPreferences.SaveAudioVolume(playback.Volume);
+    }
+
+    internal void RefreshPreferences()
+    {
+        IsMagneticSnapEnabled = EditorPreferences.ReadMagneticSnap();
+        ApplyAudioVolumeFromPreferences();
+        ApplyWaveColumnRatio(EditorPreferences.ReadMainLayout().AudioWaveRatio);
+    }
+
+    private void ApplyAudioVolumeFromPreferences()
+    {
+        volumeSaveTimer.Stop();
+        suppressVolumeSave = true;
+        try
+        {
+            playback.Volume = EditorPreferences.ReadAudioVolume();
+        }
+        finally
+        {
+            suppressVolumeSave = false;
+        }
+    }
 
     internal bool CanTogglePlayback => playback.IsReady;
     internal long OffsetMilliseconds => offsetMilliseconds;
@@ -160,6 +241,7 @@ public partial class AudioPanel : UserControl
 
     internal void Close()
     {
+        volumeSaveTimer.Stop();
         CompleteMarkerDrag(commit: false);
         EndPositionEdit();
         EndWaveformPan();
@@ -248,7 +330,15 @@ public partial class AudioPanel : UserControl
         RevealPlayhead();
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        FlushPendingPreferences();
+        Close();
+        AudioClosedByUser?.Invoke();
+    }
+
+    private void AudioColumnsSplitter_DragCompleted(object sender, DragCompletedEventArgs e) =>
+        LayoutChanged?.Invoke();
 
     private void TogglePlay(bool rewindOnPause)
     {
@@ -260,6 +350,14 @@ public partial class AudioPanel : UserControl
     {
         switch (e.PropertyName)
         {
+            case nameof(AudioPlayback.Volume):
+                if (!suppressVolumeSave)
+                {
+                    volumeSaveTimer.Stop();
+                    volumeSaveTimer.Start();
+                    VolumeChangedByUser?.Invoke();
+                }
+                break;
             case nameof(AudioPlayback.Caption):
                 CaptionScroll.ScrollToTop();
                 if (IsLoaded && IsVisible && playback.Caption.Length > 0)
