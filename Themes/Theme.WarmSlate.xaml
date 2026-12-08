@@ -1,0 +1,101 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
+    <!-- Warm Coffee (Espresso & Terracotta-Coral Palette) -->
+    <Visibility x:Key="AmbientGlowVisibility">Collapsed</Visibility>
+
+    <!-- Core Semantic Colors -->
+    <SolidColorBrush x:Key="Ink" Color="#EFECE8" po:Freeze="True" />
+    <SolidColorBrush x:Key="Muted" Color="#A39B93" po:Freeze="True" />
+    <SolidColorBrush x:Key="Subtle" Color="#736B63" po:Freeze="True" />
+    <SolidColorBrush x:Key="Accent" Color="#D97757" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentHover" Color="#E89275" po:Freeze="True" />
+    <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="Success" Color="#7EA074" po:Freeze="True" />
+    <SolidColorBrush x:Key="Warning" Color="#E6A95C" po:Freeze="True" />
+    <SolidColorBrush x:Key="Error" Color="#E06C65" po:Freeze="True" />
+    <SolidColorBrush x:Key="Selection" Color="#59D97757" po:Freeze="True" />
+    <SolidColorBrush x:Key="DestructiveInk" Color="#F08A82" po:Freeze="True" />
+    <SolidColorBrush x:Key="DestructiveFocusBorder" Color="#FFF08A82" po:Freeze="True" />
+    <SolidColorBrush x:Key="PrimaryHoverRim" Color="#B3FFD1C2" po:Freeze="True" />
+    <SolidColorBrush x:Key="PrimaryFocusBorder" Color="#FFFFD9CC" po:Freeze="True" />
+    <SolidColorBrush x:Key="DestructiveHoverRim" Color="#99F08A82" po:Freeze="True" />
+    <SolidColorBrush x:Key="ActiveTabInk" Color="#F7F4F0" po:Freeze="True" />
+
+    <!-- Surface & Material Brushes -->
+    <SolidColorBrush x:Key="Canvas" Color="#201F1D" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassWindowBackdrop" Color="#201F1D" po:Freeze="True" />
+    <SolidColorBrush x:Key="Surface" Color="#2B2724" po:Freeze="True" />
+    <SolidColorBrush x:Key="Field" Color="#191816" po:Freeze="True" />
+    <SolidColorBrush x:Key="Card" Color="#2B2724" po:Freeze="True" />
+    <SolidColorBrush x:Key="CardSelected" Color="#3A2B25" po:Freeze="True" />
+    <SolidColorBrush x:Key="Line" Color="#3F3B3A" po:Freeze="True" />
+    <SolidColorBrush x:Key="LineHover" Color="#5B544E" po:Freeze="True" />
+    <SolidColorBrush x:Key="SplitterGuide" Color="#3F3B3A" po:Freeze="True" />
+
+    <!-- Coffee Chrome & Control Materials -->
+    <SolidColorBrush x:Key="GlassChromeFill" Color="#2B2724" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassChromeBorder" Color="#3F3B3A" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassButtonFill" Color="#33302B" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassButtonHoverFill" Color="#423C36" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassButtonPressedFill" Color="#262320" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassSpecularRim" Color="#3F3B3A" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassSpecularRimHover" Color="#5B544E" po:Freeze="True" />
+    <LinearGradientBrush x:Key="PrimaryGlassFill" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+        <GradientStop Color="#E28365" Offset="0" />
+        <GradientStop Color="#D26B4B" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PrimaryGlassHoverFill" StartPoint="0,0" EndPoint="0,1" po:Freeze="True">
+        <GradientStop Color="#ED967A" Offset="0" />
+        <GradientStop Color="#DE7A5B" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="PrimaryGlassRim" Color="#F0A890" po:Freeze="True" />
+    <SolidColorBrush x:Key="DestructiveGlassFill" Color="#38E06C65" po:Freeze="True" />
+    <SolidColorBrush x:Key="DestructiveGlassHoverFill" Color="#54E06C65" po:Freeze="True" />
+    <SolidColorBrush x:Key="DestructiveGlassRim" Color="#80E06C65" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassPillTrack" Color="#191816" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassActiveTabFill" Color="#33302B" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassDockSurface" Color="#2B2724" po:Freeze="True" />
+    <SolidColorBrush x:Key="GlassPopupSurface" Color="#2B2724" po:Freeze="True" />
+
+    <!-- Interactive Overlays & Control Brushes -->
+    <SolidColorBrush x:Key="PressedOverlayBrush" Color="#26000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="SubtleFill" Color="#33302B" po:Freeze="True" />
+    <SolidColorBrush x:Key="CardHoverFill" Color="#14FFF3EB" po:Freeze="True" />
+    <SolidColorBrush x:Key="TabHoverFill" Color="#1AFFF3EB" po:Freeze="True" />
+    <SolidColorBrush x:Key="ControlTrackFill" Color="#3E372F" po:Freeze="True" />
+    <SolidColorBrush x:Key="SliderThumbFill" Color="#EFECE8" po:Freeze="True" />
+    <SolidColorBrush x:Key="SliderThumbHoverFill" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SliderThumbBorder" Color="#80766D" po:Freeze="True" />
+    <SolidColorBrush x:Key="ScrollThumbFill" Color="#5B544E" po:Freeze="True" />
+    <SolidColorBrush x:Key="SplitterGripFill" Color="#524B45" po:Freeze="True" />
+    <SolidColorBrush x:Key="ComboBadgeFill" Color="#383430" po:Freeze="True" />
+    <SolidColorBrush x:Key="ComboBadgeHoverFill" Color="#423C36" po:Freeze="True" />
+    <SolidColorBrush x:Key="MenuHoverFill" Color="#3A2B25" po:Freeze="True" />
+    <LinearGradientBrush x:Key="ProgressGlowBrush" StartPoint="0,0" EndPoint="1,0" po:Freeze="True">
+        <GradientStop Color="#00D97757" Offset="0" />
+        <GradientStop Color="#FFF0A890" Offset="0.5" />
+        <GradientStop Color="#00D97757" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="MagnetPoleSecondary" Color="#E8B4A0" po:Freeze="True" />
+
+    <!-- Inline Diff Colors (Warm Coffee) -->
+    <SolidColorBrush x:Key="DiffChangeBackground" Color="#223626" po:Freeze="True" />
+    <SolidColorBrush x:Key="DiffChangeForeground" Color="#B9E3B5" po:Freeze="True" />
+    <SolidColorBrush x:Key="DiffRemovalBackground" Color="#482321" po:Freeze="True" />
+    <SolidColorBrush x:Key="DiffRemovalForeground" Color="#F8B6AF" po:Freeze="True" />
+    <SolidColorBrush x:Key="DiffMoveBackground" Color="#45331E" po:Freeze="True" />
+    <SolidColorBrush x:Key="DiffMoveForeground" Color="#F7D19A" po:Freeze="True" />
+
+    <!-- Waveform Colors (Warm Coffee) -->
+    <SolidColorBrush x:Key="WaveSignalBrush" Color="#FFE59A7B" po:Freeze="True" />
+    <SolidColorBrush x:Key="WavePlayedBrush" Color="#33D97757" po:Freeze="True" />
+    <SolidColorBrush x:Key="WaveCenterLineBrush" Color="#FF4F4943" po:Freeze="True" />
+    <SolidColorBrush x:Key="WaveLaneDividerBrush" Color="#FF35312D" po:Freeze="True" />
+    <SolidColorBrush x:Key="WavePlayheadBrush" Color="#FFEFECE8" po:Freeze="True" />
+    <SolidColorBrush x:Key="WaveHeaderDividerBrush" Color="#FF3F3B3A" po:Freeze="True" />
+
+    <!-- Subtle Coffee Shadows -->
+    <DropShadowEffect x:Key="GlassFloatShadow" BlurRadius="16" ShadowDepth="4" Direction="270" Color="#000000" Opacity="0.30" po:Freeze="True" />
+    <DropShadowEffect x:Key="GlassPillShadow" BlurRadius="10" ShadowDepth="2" Direction="270" Color="#000000" Opacity="0.22" po:Freeze="True" />
+</ResourceDictionary>

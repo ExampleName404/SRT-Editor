@@ -5,8 +5,8 @@
              AllowDrop="True" PreviewDragOver="AudioPanel_DragOver" PreviewDrop="AudioPanel_Drop">
     <Grid Background="Transparent">
         <!-- Shadow isolated on sibling background layer so WaveformView & ClearType text stay hardware-crisp -->
-        <Border Background="{StaticResource GlassDockSurface}" BorderBrush="{StaticResource GlassChromeBorder}"
-                BorderThickness="1" CornerRadius="14" Effect="{StaticResource GlassFloatShadow}" IsHitTestVisible="False" />
+        <Border Background="{DynamicResource GlassDockSurface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                BorderThickness="1" CornerRadius="14" Effect="{DynamicResource GlassFloatShadow}" IsHitTestVisible="False" />
         <Grid Margin="10,7">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="WaveformColumn" Width="1.45*" MinWidth="380" />
@@ -47,7 +47,7 @@
                                      ToolTip="Смещение проекции субтитров на аудио (секунды, например 1.5 или -0.5, либо 00:00:01,500). В SRT тайминги остаются от нуля, а на волне и при воспроизведении сдвигаются."
                                      AutomationProperties.Name="Поправка времени в секундах" />
                             <TextBlock Text="0" FontFamily="{StaticResource MonoFont}" FontSize="12"
-                                       Foreground="{StaticResource Subtle}" Margin="8,0,6,0"
+                                       Foreground="{DynamicResource Subtle}" Margin="8,0,6,0"
                                        VerticalAlignment="Center" IsHitTestVisible="False">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -82,7 +82,7 @@
                                     TextElement.FontSize="12" VerticalAlignment="Center" Margin="6,0,0,0">
                             <Grid>
                                 <TextBlock x:Name="PositionReadout" Text="{Binding PositionTimeLabel}" Padding="5,2"
-                                           Background="Transparent" Foreground="{StaticResource Ink}"
+                                           Background="Transparent" Foreground="{DynamicResource Ink}"
                                            Cursor="IBeam" IsEnabled="{Binding CanSeek}" MouseLeftButtonDown="PositionReadout_MouseLeftButtonDown"
                                            ToolTip="Двойной щелчок для ввода времени" AutomationProperties.Name="Текущее время" />
                                 <TextBox x:Name="PositionInput" Width="{Binding ActualWidth, ElementName=PositionReadout}"
@@ -91,18 +91,18 @@
                                          LostKeyboardFocus="PositionInput_LostKeyboardFocus"
                                          AutomationProperties.Name="Перейти к времени" />
                             </Grid>
-                            <TextBlock Text=" / " Foreground="{StaticResource Subtle}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding DurationTimeLabel}" Foreground="{StaticResource Muted}"
+                            <TextBlock Text=" / " Foreground="{DynamicResource Subtle}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DurationTimeLabel}" Foreground="{DynamicResource Muted}"
                                        VerticalAlignment="Center" AutomationProperties.Name="Длительность аудио" />
                         </StackPanel>
                         <TextBlock Text="{Binding FileName}" ToolTip="{Binding FilePath}" TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" Margin="10,0,4,0"
                                    FontFamily="{StaticResource DisplayFont}" FontSize="12.5" FontWeight="SemiBold"
-                                   Foreground="{StaticResource Muted}"
+                                   Foreground="{DynamicResource Muted}"
                                    Visibility="{Binding HasSource, Converter={StaticResource VisibleWhenTrue}}" />
                     </DockPanel>
-                    <Border x:Name="WaveSurface" Grid.Row="1" Panel.ZIndex="1" Margin="0,5,0,0" Background="{StaticResource Field}"
-                            BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="10"
+                    <Border x:Name="WaveSurface" Grid.Row="1" Panel.ZIndex="1" Margin="0,5,0,0" Background="{DynamicResource Field}"
+                            BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10"
                             Visibility="{Binding HasSource, Converter={StaticResource VisibleWhenTrue}}"
                             UseLayoutRounding="False" Cursor="Hand" IsEnabled="{Binding CanSeek}"
                             PreviewMouseLeftButtonDown="Scrub_MouseDown" PreviewMouseMove="Waveform_MouseMove"
@@ -120,8 +120,8 @@
                                        Visibility="{Binding HasWaveformMessage, Converter={StaticResource VisibleWhenTrue}}" />
                         </Grid>
                     </Border>
-                    <Button Grid.Row="1" Margin="0,5,0,0" Background="{StaticResource Field}"
-                            BorderBrush="{StaticResource Line}" Foreground="{StaticResource Muted}" FontSize="12.5"
+                    <Button Grid.Row="1" Margin="0,5,0,0" Background="{DynamicResource Field}"
+                            BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Muted}" FontSize="12.5"
                             MinHeight="0" Padding="10,4" Content="Нажмите, чтобы открыть аудио или перетащите файл сюда"
                             ToolTip="Открыть аудиофайл или перетащите .wav, .mp3, .ogg, .opus, .m4a, .aac, .flac, .wma сюда"
                             Click="OpenAudio_Click">
@@ -152,7 +152,7 @@
                     <StackPanel Grid.Row="3" Margin="0,1,0,0">
                         <DockPanel>
                             <Border DockPanel.Dock="Left" CornerRadius="14" Padding="2"
-                                    Background="#1AFFFFFF" BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
+                                    Background="{DynamicResource SubtleFill}" BorderBrush="{DynamicResource GlassChromeBorder}" BorderThickness="1"
                                     Visibility="{Binding HasSource, Converter={StaticResource VisibleWhenTrue}}">
                                 <StackPanel Orientation="Horizontal">
                                     <StackPanel.Resources>
@@ -173,7 +173,7 @@
                                 </StackPanel>
                             </Border>
                             <Border DockPanel.Dock="Left" CornerRadius="14" Padding="2" Margin="6,0,0,0"
-                                    Background="#1AFFFFFF" BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
+                                    Background="{DynamicResource SubtleFill}" BorderBrush="{DynamicResource GlassChromeBorder}" BorderThickness="1"
                                     Visibility="{Binding HasSource, Converter={StaticResource VisibleWhenTrue}}">
                                 <ToggleButton x:Name="MagneticSnapButton" Style="{StaticResource GlassIconToggleButton}"
                                               Click="MagneticSnap_Click"
@@ -185,7 +185,7 @@
                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
                                                   StrokeThickness="2.2" StrokeStartLineCap="Flat" StrokeEndLineCap="Flat" />
                                             <Line X1="3.5" Y1="11.4" X2="3.5" Y2="14.2" Stroke="#FF5E57" StrokeThickness="2.4" StrokeEndLineCap="Round" />
-                                            <Line X1="12.5" Y1="11.4" X2="12.5" Y2="14.2" Stroke="#BCEBFF" StrokeThickness="2.4" StrokeEndLineCap="Round" />
+                                            <Line X1="12.5" Y1="11.4" X2="12.5" Y2="14.2" Stroke="{DynamicResource MagnetPoleSecondary}" StrokeThickness="2.4" StrokeEndLineCap="Round" />
                                         </Canvas>
                                     </Viewbox>
                                 </ToggleButton>
@@ -217,7 +217,7 @@
                                         </ControlTemplate.Resources>
                                         <Grid Background="Transparent">
                                             <Border Height="4" VerticalAlignment="Center" CornerRadius="2"
-                                                    Background="#26FFFFFF" />
+                                                    Background="{DynamicResource ControlTrackFill}" />
                                             <Track x:Name="PART_Track" Orientation="Horizontal">
                                                 <Track.DecreaseRepeatButton>
                                                     <RepeatButton Style="{StaticResource WaveformScrollPage}" Command="ScrollBar.PageLeftCommand" />
@@ -226,7 +226,7 @@
                                                     <RepeatButton Style="{StaticResource WaveformScrollPage}" Command="ScrollBar.PageRightCommand" />
                                                 </Track.IncreaseRepeatButton>
                                                 <Track.Thumb>
-                                                    <Thumb x:Name="ScrollThumb" Background="#66FFFFFF" Cursor="SizeWE" MinWidth="20">
+                                                    <Thumb x:Name="ScrollThumb" Background="{DynamicResource ScrollThumbFill}" Cursor="SizeWE" MinWidth="20">
                                                         <Thumb.Template>
                                                             <ControlTemplate TargetType="Thumb">
                                                                 <Border Height="8" VerticalAlignment="Center" CornerRadius="4"
@@ -239,7 +239,7 @@
                                         </Grid>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ScrollThumb" Property="Background" Value="{StaticResource Accent}" />
+                                                <Setter TargetName="ScrollThumb" Property="Background" Value="{DynamicResource Accent}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -248,7 +248,7 @@
                         </DockPanel>
                         <TextBlock Text="{Binding Status}" ToolTip="{Binding ErrorDetails}" TextWrapping="Wrap"
                                    Style="{StaticResource Caption}" Visibility="{Binding HasStatus, Converter={StaticResource VisibleWhenTrue}}" />
-                        <TextBlock x:Name="PositionError" Foreground="{StaticResource Error}" TextWrapping="Wrap"
+                        <TextBlock x:Name="PositionError" Foreground="{DynamicResource Error}" TextWrapping="Wrap"
                                    Style="{StaticResource Caption}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                 </Grid>
@@ -257,7 +257,7 @@
                           DragCompleted="AudioColumnsSplitter_DragCompleted"
                           ToolTip="Перетащите, чтобы изменить ширину волны и текста субтитров"
                           AutomationProperties.Name="Ширина волны и текста субтитров" />
-            <Border Grid.Column="2" Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"
+            <Border Grid.Column="2" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}"
                     BorderThickness="1" CornerRadius="12" Padding="10,6" MinHeight="92">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -270,7 +270,7 @@
                                   HorizontalScrollBarVisibility="Disabled" Padding="4,2">
                         <TextBlock x:Name="CaptionText" Text="{Binding Caption}" TextWrapping="Wrap" TextAlignment="Center"
                                    VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}"
-                                   FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                                   FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
                                    AutomationProperties.LiveSetting="Polite" />
                     </ScrollViewer>
                 </Grid>

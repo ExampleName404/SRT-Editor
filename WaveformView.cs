@@ -29,47 +29,62 @@ public sealed class WaveformView : FrameworkElement
     private static readonly Typeface SelectedMarkerTypeface = new(new FontFamily("Segoe UI Variable, Segoe UI"),
         FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
 
-    private static readonly Brush WaveBrush = MakeBrush(255, 90, 200, 250);
-    private static readonly Brush PlayedBrush = MakeBrush(42, 10, 132, 255);
-    private static readonly Pen CenterLine = MakePen(255, 90, 88, 98, 1);
-    private static readonly Pen LaneDivider = MakePen(255, 54, 52, 60, 1);
-    private static readonly Brush PlayheadBrush = MakeBrush(255, 245, 245, 247);
+    private static readonly MarkerTheme[] DarkPalette = BuildPalette(isDark: true);
+    private static readonly MarkerTheme[] LightPalette = BuildPalette(isDark: false);
 
-    private static readonly Pen MarkerHeaderDivider = MakePen(36, 255, 255, 255, 1);
-    private static readonly Brush FlagTextBrush = MakeBrush(244, 248, 255, 255);
-    private static readonly Brush SelectedFlagTextBrush = MakeBrush(255, 255, 255, 255);
-    private static readonly Brush ActiveFlagOverlay = MakeBrush(40, 255, 255, 255);
-    private static readonly Pen ActiveFlagBorder = MakePen(255, 255, 255, 255, 1.55);
-    private static readonly Brush EndChevronBrush = MakeBrush(225, 244, 248, 255);
-    private static readonly Pen SnapGuideGlowPen = MakePen(95, 90, 200, 250, 4.2);
-    private static readonly Pen SnapGuidePen = MakePen(245, 130, 220, 255, 1.35);
-    private static readonly Brush SnapDiamondBrush = MakeBrush(255, 224, 246, 255);
-    private static readonly Pen SnapDiamondBorder = MakePen(255, 10, 132, 255, 1.0);
+    private sealed class WaveformVisualTheme
+    {
+        public required Brush WaveBrush { get; init; }
+        public required Brush PlayedBrush { get; init; }
+        public required Pen CenterLine { get; init; }
+        public required Pen LaneDivider { get; init; }
+        public required Brush PlayheadBrush { get; init; }
+        public required Pen MarkerHeaderDivider { get; init; }
+        public required Brush FlagTextBrush { get; init; }
+        public required Brush SelectedFlagTextBrush { get; init; }
+        public required Brush ActiveFlagOverlay { get; init; }
+        public required Pen ActiveFlagBorder { get; init; }
+        public required Brush EndChevronBrush { get; init; }
+        public required Pen SnapGuideGlowPen { get; init; }
+        public required Pen SnapGuidePen { get; init; }
+        public required Brush SnapDiamondBrush { get; init; }
+        public required Pen SnapDiamondBorder { get; init; }
+        public required MarkerTheme[] Palette { get; init; }
+    }
 
     private sealed class MarkerTheme
     {
-        public MarkerTheme(byte red, byte green, byte blue, byte selRed, byte selGreen, byte selBlue)
+        public MarkerTheme(byte red, byte green, byte blue, byte selRed, byte selGreen, byte selBlue, bool isDark)
         {
-            LinePen = MakePen(205, red, green, blue, 1.1);
-            SelectedLinePen = MakePen(255, red, green, blue, 1.65);
-            EndPen = MakePen(165, red, green, blue, 1.0, DashStyles.Dash);
-            SelectedEndPen = MakePen(235, red, green, blue, 1.35, DashStyles.Dash);
-            WaveSpanBrush = MakeBrush(18, red, green, blue);
-            SelectedWaveSpanBrush = MakeBrush(40, red, green, blue);
-            StripFillBrush = MakeBrush(28, red, green, blue);
-            SelectedStripFillBrush = MakeBrush(52, red, green, blue);
-            StripBorderPen = MakePen(95, red, green, blue, 0.8);
-            SelectedStripBorderPen = MakePen(180, red, green, blue, 1.0);
-            HatchBrush = CreateHatchBrush(120, red, green, blue, 1.0);
-            SelectedHatchBrush = CreateHatchBrush(195, red, green, blue, 1.2);
-            FlagFill = MakeBrush(228,
-                (byte)Math.Min(255, 20 + red * 0.25),
-                (byte)Math.Min(255, 24 + green * 0.25),
-                (byte)Math.Min(255, 34 + blue * 0.25));
-            FlagBorder = MakePen(220, red, green, blue, 1.0);
+            byte lineR = isDark ? red : (byte)Math.Round(red * 0.72);
+            byte lineG = isDark ? green : (byte)Math.Round(green * 0.72);
+            byte lineB = isDark ? blue : (byte)Math.Round(blue * 0.72);
+
+            LinePen = MakePen(215, lineR, lineG, lineB, 1.1);
+            SelectedLinePen = MakePen(255, lineR, lineG, lineB, 1.65);
+            EndPen = MakePen(175, lineR, lineG, lineB, 1.0, DashStyles.Dash);
+            SelectedEndPen = MakePen(240, lineR, lineG, lineB, 1.35, DashStyles.Dash);
+            WaveSpanBrush = MakeBrush((byte)(isDark ? 18 : 24), red, green, blue);
+            SelectedWaveSpanBrush = MakeBrush((byte)(isDark ? 40 : 48), red, green, blue);
+            StripFillBrush = MakeBrush((byte)(isDark ? 28 : 34), red, green, blue);
+            SelectedStripFillBrush = MakeBrush((byte)(isDark ? 52 : 60), red, green, blue);
+            StripBorderPen = MakePen(105, lineR, lineG, lineB, 0.8);
+            SelectedStripBorderPen = MakePen(190, lineR, lineG, lineB, 1.0);
+            HatchBrush = CreateHatchBrush(isDark ? (byte)120 : (byte)145, lineR, lineG, lineB, 1.0);
+            SelectedHatchBrush = CreateHatchBrush(isDark ? (byte)195 : (byte)210, lineR, lineG, lineB, 1.2);
+            FlagFill = isDark
+                ? MakeBrush(228,
+                    (byte)Math.Min(255, 20 + red * 0.25),
+                    (byte)Math.Min(255, 24 + green * 0.25),
+                    (byte)Math.Min(255, 34 + blue * 0.25))
+                : MakeBrush(244,
+                    (byte)Math.Min(255, 224 + red * 0.12),
+                    (byte)Math.Min(255, 226 + green * 0.12),
+                    (byte)Math.Min(255, 232 + blue * 0.12));
+            FlagBorder = MakePen(225, lineR, lineG, lineB, 1.0);
             SelectedFlagFill = MakeBrush(242, selRed, selGreen, selBlue);
-            SelectedFlagBorder = MakePen(230, 255, 255, 255, 1.15);
-            EndAccent = MakeBrush(215, red, green, blue);
+            SelectedFlagBorder = MakePen(230, isDark ? (byte)255 : (byte)15, isDark ? (byte)255 : (byte)23, isDark ? (byte)255 : (byte)42, 1.15);
+            EndAccent = MakeBrush(220, lineR, lineG, lineB);
         }
 
         public Pen LinePen { get; }
@@ -91,15 +106,18 @@ public sealed class WaveformView : FrameworkElement
         public Brush EndAccent { get; }
     }
 
-    private static readonly MarkerTheme[] Palette =
+    private static MarkerTheme[] BuildPalette(bool isDark) =>
     [
-        new(90, 200, 250, 14, 138, 212),  // Sky Cyan
-        new(52, 211, 153, 16, 154, 108),  // Mint Teal
-        new(167, 139, 250, 118, 90, 214), // Soft Violet
-        new(251, 191, 36, 198, 132, 12),  // Warm Amber
-        new(251, 113, 133, 212, 68, 94),  // Coral Rose
-        new(96, 165, 250, 48, 118, 224)   // Periwinkle Blue
+        new(90, 200, 250, 14, 138, 212, isDark),  // Sky Cyan
+        new(52, 211, 153, 16, 154, 108, isDark),  // Mint Teal
+        new(167, 139, 250, 118, 90, 214, isDark), // Soft Violet
+        new(251, 191, 36, 198, 132, 12, isDark),  // Warm Amber
+        new(251, 113, 133, 212, 68, 94, isDark),  // Coral Rose
+        new(96, 165, 250, 48, 118, 224, isDark)   // Periwinkle Blue
     ];
+
+    private WaveformVisualTheme visualTheme = ResolveVisualTheme();
+    private string renderedThemeId = AppTheme.Current.Id;
 
     private AudioWaveform? renderedWave;
     private Size renderedSize;
@@ -267,6 +285,15 @@ public sealed class WaveformView : FrameworkElement
         return null;
     }
 
+    internal void RefreshTheme()
+    {
+        renderedThemeId = AppTheme.Current.Id;
+        visualTheme = ResolveVisualTheme();
+        cachedDrawing = null;
+        cachedMarkers = null;
+        InvalidateVisual();
+    }
+
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
@@ -280,19 +307,27 @@ public sealed class WaveformView : FrameworkElement
         if (size.Width < 1 || size.Height < 1)
             return;
 
+        if (!string.Equals(renderedThemeId, AppTheme.Current.Id, StringComparison.Ordinal))
+        {
+            renderedThemeId = AppTheme.Current.Id;
+            visualTheme = ResolveVisualTheme();
+            cachedDrawing = null;
+            cachedMarkers = null;
+        }
+
         double topInset = markers.Length > 0 && durationMs > 0 && size.Height >= 36 ? MarkerStripHeight : 0;
         if (!ReferenceEquals(renderedWave, Waveform) || renderedSize != size || renderedTopInset != topInset || cachedDrawing is null)
         {
             renderedWave = Waveform;
             renderedSize = size;
             renderedTopInset = topInset;
-            cachedDrawing = DrawWaveform(Waveform, size, viewport, topInset);
+            cachedDrawing = DrawWaveform(Waveform, size, viewport, topInset, visualTheme);
         }
         context.DrawDrawing(cachedDrawing);
 
         double x = Math.Clamp(viewport.ToView(Progress), 0, 1) * size.Width;
         if (x > 0)
-            context.DrawRectangle(PlayedBrush, null, new Rect(0, topInset, x, Math.Max(0, size.Height - topInset)));
+            context.DrawRectangle(visualTheme.PlayedBrush, null, new Rect(0, topInset, x, Math.Max(0, size.Height - topInset)));
 
         if (markers.Length > 0 && durationMs > 0)
         {
@@ -307,7 +342,7 @@ public sealed class WaveformView : FrameworkElement
         }
 
         if (IsEnabled && viewport.Contains(Progress))
-            DrawPlayhead(context, x, size.Height);
+            DrawPlayhead(context, x, size.Height, visualTheme.PlayheadBrush);
     }
 
     private void EnsureMarkersCache(Size size, double topInset, double dpi)
@@ -315,11 +350,11 @@ public sealed class WaveformView : FrameworkElement
         renderedMarkerSize = size;
         renderedMarkerDpi = dpi;
         cachedMarkers = DrawMarkers(markers, durationMs, selectedMarkerId, hoveredHandle, activeHandle,
-            snapGuideMs, size, viewport, topInset, dpi, out var hitBoxes);
+            snapGuideMs, size, viewport, topInset, dpi, visualTheme, out var hitBoxes);
         handleHitBoxes = hitBoxes;
     }
 
-    private static void DrawPlayhead(DrawingContext context, double x, double waveHeight)
+    private static void DrawPlayhead(DrawingContext context, double x, double waveHeight, Brush playheadBrush)
     {
         const double lineHalfWidth = 0.75;
         const double markerHalfWidth = 5.5;
@@ -342,10 +377,11 @@ public sealed class WaveformView : FrameworkElement
             ], isStroked: false, isSmoothJoin: false);
         }
         shape.Freeze();
-        context.DrawGeometry(PlayheadBrush, null, shape);
+        context.DrawGeometry(playheadBrush, null, shape);
     }
 
-    private static DrawingGroup DrawWaveform(AudioWaveform? wave, Size size, WaveformViewport viewport, double topInset)
+    private static DrawingGroup DrawWaveform(AudioWaveform? wave, Size size, WaveformViewport viewport,
+        double topInset, WaveformVisualTheme theme)
     {
         var result = new DrawingGroup();
         using (var drawing = result.Open())
@@ -362,11 +398,11 @@ public sealed class WaveformView : FrameworkElement
                     double top = topInset + lane * laneHeight;
                     double middle = top + laneHeight / 2;
                     if (lane > 0)
-                        drawing.DrawLine(LaneDivider, new Point(0, top), new Point(size.Width, top));
+                        drawing.DrawLine(theme.LaneDivider, new Point(0, top), new Point(size.Width, top));
 
-                    drawing.DrawLine(CenterLine, new Point(0, middle), new Point(size.Width, middle));
+                    drawing.DrawLine(theme.CenterLine, new Point(0, middle), new Point(size.Width, middle));
                     var envelope = BuildEnvelope(wave, lane, size.Width, middle, scale, viewport);
-                    drawing.DrawGeometry(WaveBrush, null, envelope);
+                    drawing.DrawGeometry(theme.WaveBrush, null, envelope);
                 }
             }
         }
@@ -376,7 +412,8 @@ public sealed class WaveformView : FrameworkElement
 
     private static DrawingGroup DrawMarkers(WaveformCueMarker[] markers, double durationMs, Guid? selectedId,
         WaveformMarkerHit? hovered, WaveformMarkerHit? active, double? snapGuideMs, Size size,
-        WaveformViewport viewport, double topInset, double dpi, out List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
+        WaveformViewport viewport, double topInset, double dpi, WaveformVisualTheme visualTheme,
+        out List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
     {
         var result = new DrawingGroup();
         var clip = new RectangleGeometry(new Rect(size));
@@ -387,7 +424,7 @@ public sealed class WaveformView : FrameworkElement
         {
             drawing.PushClip(clip);
             if (topInset > 0)
-                drawing.DrawLine(MarkerHeaderDivider, new Point(0, topInset - 0.5), new Point(size.Width, topInset - 0.5));
+                drawing.DrawLine(visualTheme.MarkerHeaderDivider, new Point(0, topInset - 0.5), new Point(size.Width, topInset - 0.5));
 
             var startPixels = new HashSet<int>();
             foreach (var marker in markers)
@@ -406,11 +443,11 @@ public sealed class WaveformView : FrameworkElement
                     continue;
                 }
 
-                DrawCueBackdropAndLines(drawing, marker, selected: false, durationMs, size, viewport, topInset, startPixels);
+                DrawCueBackdropAndLines(drawing, marker, selected: false, durationMs, size, viewport, topInset, startPixels, visualTheme);
             }
 
             if (selected is { } activeBackdrop)
-                DrawCueBackdropAndLines(drawing, activeBackdrop, selected: true, durationMs, size, viewport, topInset, startPixels);
+                DrawCueBackdropAndLines(drawing, activeBackdrop, selected: true, durationMs, size, viewport, topInset, startPixels, visualTheme);
 
             if (topInset > 0)
             {
@@ -440,18 +477,18 @@ public sealed class WaveformView : FrameworkElement
                     }
 
                     DrawCueFlags(drawing, marker, selected: false, hovered, active, durationMs, size, viewport,
-                        dpi, nextStartX, occupied, hitBoxes);
+                        dpi, nextStartX, occupied, visualTheme, hitBoxes);
                 }
 
                 if (selected is { } selectedCue)
                 {
                     DrawCueFlags(drawing, selectedCue, selected: true, hovered, active, durationMs, size, viewport,
-                        dpi, nextStartX: null, occupied: null, hitBoxes);
+                        dpi, nextStartX: null, occupied: null, visualTheme, hitBoxes);
                 }
             }
 
             if (snapGuideMs is { } guideMs)
-                DrawSnapGuide(drawing, guideMs, durationMs, size, viewport, topInset);
+                DrawSnapGuide(drawing, guideMs, durationMs, size, viewport, topInset, visualTheme);
 
             drawing.Pop();
         }
@@ -461,7 +498,7 @@ public sealed class WaveformView : FrameworkElement
     }
 
     private static void DrawSnapGuide(DrawingContext drawing, double guideMs, double durationMs,
-        Size size, WaveformViewport viewport, double topInset)
+        Size size, WaveformViewport viewport, double topInset, WaveformVisualTheme visualTheme)
     {
         if (durationMs <= 0)
             return;
@@ -470,8 +507,8 @@ public sealed class WaveformView : FrameworkElement
         if (gx < 0 || gx > size.Width)
             return;
 
-        drawing.DrawLine(SnapGuideGlowPen, new Point(gx, 0), new Point(gx, size.Height));
-        drawing.DrawLine(SnapGuidePen, new Point(gx, 0), new Point(gx, size.Height));
+        drawing.DrawLine(visualTheme.SnapGuideGlowPen, new Point(gx, 0), new Point(gx, size.Height));
+        drawing.DrawLine(visualTheme.SnapGuidePen, new Point(gx, 0), new Point(gx, size.Height));
 
         if (topInset <= 0)
             return;
@@ -488,11 +525,12 @@ public sealed class WaveformView : FrameworkElement
             ], isStroked: true, isSmoothJoin: false);
         }
         diamond.Freeze();
-        drawing.DrawGeometry(SnapDiamondBrush, SnapDiamondBorder, diamond);
+        drawing.DrawGeometry(visualTheme.SnapDiamondBrush, visualTheme.SnapDiamondBorder, diamond);
     }
 
     private static void DrawCueBackdropAndLines(DrawingContext drawing, WaveformCueMarker marker, bool selected,
-        double durationMs, Size size, WaveformViewport viewport, double topInset, HashSet<int> startPixels)
+        double durationMs, Size size, WaveformViewport viewport, double topInset, HashSet<int> startPixels,
+        WaveformVisualTheme visualTheme)
     {
         double startX = viewport.ToView(marker.StartMs / durationMs) * size.Width;
         double? endX = marker.EndMs is { } endMs
@@ -502,7 +540,7 @@ public sealed class WaveformView : FrameworkElement
         if (!IsMarkerVisible(startX, endX, size.Width))
             return;
 
-        var theme = Palette[(Math.Max(1, marker.Number) - 1) % Palette.Length];
+        var theme = visualTheme.Palette[(Math.Max(1, marker.Number) - 1) % visualTheme.Palette.Length];
         double lineTop = topInset > 0 ? StripBottom : 0;
 
         if (endX is { } ex)
@@ -537,7 +575,7 @@ public sealed class WaveformView : FrameworkElement
     private static void DrawCueFlags(DrawingContext drawing, WaveformCueMarker marker, bool selected,
         WaveformMarkerHit? hovered, WaveformMarkerHit? active, double durationMs, Size size,
         WaveformViewport viewport, double dpi, double? nextStartX, List<(double Left, double Right)>? occupied,
-        List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
+        WaveformVisualTheme visualTheme, List<(Rect Bounds, WaveformMarkerHit Hit)> hitBoxes)
     {
         double startX = viewport.ToView(marker.StartMs / durationMs) * size.Width;
         double? endX = marker.EndMs is { } endMs
@@ -547,9 +585,9 @@ public sealed class WaveformView : FrameworkElement
         if (!IsMarkerVisible(startX, endX, size.Width))
             return;
 
-        var theme = Palette[(Math.Max(1, marker.Number) - 1) % Palette.Length];
+        var theme = visualTheme.Palette[(Math.Max(1, marker.Number) - 1) % visualTheme.Palette.Length];
         var typeface = selected ? SelectedMarkerTypeface : MarkerTypeface;
-        var text = CreateBadgeText(marker.Number, typeface, selected ? SelectedFlagTextBrush : FlagTextBrush, dpi);
+        var text = CreateBadgeText(marker.Number, typeface, selected ? visualTheme.SelectedFlagTextBrush : visualTheme.FlagTextBrush, dpi);
         double desiredStartW = Math.Max(18, text.Width + 12);
 
         double startFlagW = 0;
@@ -611,7 +649,7 @@ public sealed class WaveformView : FrameworkElement
 
         if (drawEnd && endX is { } endRight)
         {
-            DrawLeftFlag(drawing, endRight, endFlagW, theme, selected, highlightEnd);
+            DrawLeftFlag(drawing, endRight, endFlagW, theme, visualTheme, selected, highlightEnd);
             double endHitLeftPad = drawStart && endRight - startX < endFlagW + startFlagW + 2
                 ? Math.Max(0, (endRight - endFlagW) - (startX + startFlagW))
                 : 2;
@@ -623,7 +661,7 @@ public sealed class WaveformView : FrameworkElement
         if (drawStart)
         {
             bool showNumber = startFlagW >= text.Width + 5.5;
-            DrawRightFlag(drawing, startX, startFlagW, showNumber ? text : null, theme, selected, highlightStart);
+            DrawRightFlag(drawing, startX, startFlagW, showNumber ? text : null, theme, visualTheme, selected, highlightStart);
             double startHitRightPad = drawEnd && endX is { } ex2 && ex2 - startX < endFlagW + startFlagW + 2
                 ? Math.Max(0, (ex2 - endFlagW) - (startX + startFlagW))
                 : 2;
@@ -650,7 +688,7 @@ public sealed class WaveformView : FrameworkElement
         (active is { } a && a.CueId == cueId && a.Edge == edge);
 
     private static void DrawRightFlag(DrawingContext drawing, double startX, double width, FormattedText? text,
-        MarkerTheme theme, bool selected, bool emphasized)
+        MarkerTheme theme, WaveformVisualTheme visualTheme, bool selected, bool emphasized)
     {
         double tipWidth = Math.Min(4.5, width * 0.36);
         double tipBaseX = Math.Max(startX + 1.5, startX + width - tipWidth);
@@ -670,10 +708,10 @@ public sealed class WaveformView : FrameworkElement
         shape.Freeze();
 
         var fill = selected ? theme.SelectedFlagFill : theme.FlagFill;
-        var border = emphasized ? ActiveFlagBorder : (selected ? theme.SelectedFlagBorder : theme.FlagBorder);
+        var border = emphasized ? visualTheme.ActiveFlagBorder : (selected ? theme.SelectedFlagBorder : theme.FlagBorder);
         drawing.DrawGeometry(fill, border, shape);
         if (emphasized)
-            drawing.DrawGeometry(ActiveFlagOverlay, null, shape);
+            drawing.DrawGeometry(visualTheme.ActiveFlagOverlay, null, shape);
 
         if (text is not null)
         {
@@ -685,7 +723,7 @@ public sealed class WaveformView : FrameworkElement
     }
 
     private static void DrawLeftFlag(DrawingContext drawing, double endX, double width,
-        MarkerTheme theme, bool selected, bool emphasized)
+        MarkerTheme theme, WaveformVisualTheme visualTheme, bool selected, bool emphasized)
     {
         double tipWidth = Math.Min(4.0, width * 0.45);
         double tipX = endX - width;
@@ -705,10 +743,10 @@ public sealed class WaveformView : FrameworkElement
         shape.Freeze();
 
         var fill = selected ? theme.SelectedFlagFill : theme.FlagFill;
-        var border = emphasized ? ActiveFlagBorder : (selected ? theme.SelectedFlagBorder : theme.FlagBorder);
+        var border = emphasized ? visualTheme.ActiveFlagBorder : (selected ? theme.SelectedFlagBorder : theme.FlagBorder);
         drawing.DrawGeometry(fill, border, shape);
         if (emphasized)
-            drawing.DrawGeometry(ActiveFlagOverlay, null, shape);
+            drawing.DrawGeometry(visualTheme.ActiveFlagOverlay, null, shape);
 
         if (width >= 9)
         {
@@ -723,7 +761,7 @@ public sealed class WaveformView : FrameworkElement
                 ], isStroked: true, isSmoothJoin: false);
             }
             chevron.Freeze();
-            var chevronPen = new Pen(selected ? EndChevronBrush : theme.EndAccent, 1.3);
+            var chevronPen = new Pen(selected ? visualTheme.EndChevronBrush : theme.EndAccent, 1.3);
             chevronPen.Freeze();
             drawing.DrawGeometry(null, chevronPen, chevron);
         }
@@ -811,11 +849,72 @@ public sealed class WaveformView : FrameworkElement
         return envelope;
     }
 
+    private static WaveformVisualTheme ResolveVisualTheme()
+    {
+        var themeInfo = AppTheme.Current;
+        bool isDark = themeInfo.IsDark;
+
+        Brush waveBrush = FindBrush("WaveSignalBrush", 255, 90, 200, 250);
+        Brush playedBrush = FindBrush("WavePlayedBrush", 42, 10, 132, 255);
+        Brush centerBrush = FindBrush("WaveCenterLineBrush", 255, 90, 88, 98);
+        Brush laneBrush = FindBrush("WaveLaneDividerBrush", 255, 54, 52, 60);
+        Brush playheadBrush = FindBrush("WavePlayheadBrush", 255, 245, 245, 247);
+        Brush headerDividerBrush = FindBrush("WaveHeaderDividerBrush", 36, 255, 255, 255);
+        Brush accentBrush = FindBrush("Accent", 255, 10, 132, 255);
+        Brush accentHoverBrush = FindBrush("AccentHover", 255, 64, 156, 255);
+
+        Color glowBase = GetBrushColor(accentHoverBrush, Color.FromRgb(90, 200, 250));
+        Color guideBase = isDark ? Blend(glowBase, Colors.White, 0.35) : glowBase;
+
+        return new WaveformVisualTheme
+        {
+            WaveBrush = waveBrush,
+            PlayedBrush = playedBrush,
+            CenterLine = MakePen(centerBrush, 1),
+            LaneDivider = MakePen(laneBrush, 1),
+            PlayheadBrush = playheadBrush,
+            MarkerHeaderDivider = MakePen(headerDividerBrush, 1),
+            FlagTextBrush = isDark ? MakeBrush(244, 248, 255, 255) : MakeBrush(255, 15, 23, 42),
+            SelectedFlagTextBrush = MakeBrush(255, 255, 255, 255),
+            ActiveFlagOverlay = isDark ? MakeBrush(40, 255, 255, 255) : MakeBrush(34, 0, 0, 0),
+            ActiveFlagBorder = isDark ? MakePen(255, 255, 255, 255, 1.55) : MakePen(255, 15, 23, 42, 1.55),
+            EndChevronBrush = MakeBrush(225, 244, 248, 255),
+            SnapGuideGlowPen = MakePen(95, glowBase.R, glowBase.G, glowBase.B, 4.2),
+            SnapGuidePen = MakePen(245, guideBase.R, guideBase.G, guideBase.B, 1.35),
+            SnapDiamondBrush = isDark ? MakeBrush(255, 224, 246, 255) : MakeBrush(255, 255, 255, 255),
+            SnapDiamondBorder = MakePen(accentBrush, 1.0),
+            Palette = isDark ? DarkPalette : LightPalette
+        };
+    }
+
+    private static Brush FindBrush(string key, byte alpha, byte red, byte green, byte blue)
+    {
+        if (Application.Current?.TryFindResource(key) is Brush found)
+            return found;
+
+        return MakeBrush(alpha, red, green, blue);
+    }
+
+    private static Color GetBrushColor(Brush brush, Color fallback) =>
+        brush is SolidColorBrush solid ? solid.Color : fallback;
+
+    private static Color Blend(Color a, Color b, double amount) => Color.FromRgb(
+        (byte)Math.Round(a.R + (b.R - a.R) * amount),
+        (byte)Math.Round(a.G + (b.G - a.G) * amount),
+        (byte)Math.Round(a.B + (b.B - a.B) * amount));
+
     private static SolidColorBrush MakeBrush(byte alpha, byte red, byte green, byte blue)
     {
         var brush = new SolidColorBrush(Color.FromArgb(alpha, red, green, blue));
         brush.Freeze();
         return brush;
+    }
+
+    private static Pen MakePen(Brush brush, double thickness)
+    {
+        var pen = new Pen(brush, thickness);
+        pen.Freeze();
+        return pen;
     }
 
     private static Pen MakePen(byte alpha, byte red, byte green, byte blue, double thickness, DashStyle? dashStyle = null)

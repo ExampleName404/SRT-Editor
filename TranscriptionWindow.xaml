@@ -2,12 +2,12 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Распознать речь" Icon="Assets/SrtEditor.ico" Width="520" SizeToContent="Height" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="14"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
     <StackPanel Margin="22">
-        <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
                 BorderThickness="1" CornerRadius="18" Padding="16,14">
             <StackPanel>
                 <TextBlock x:Name="AudioName" Style="{StaticResource SectionTitle}" FontSize="17"
@@ -22,7 +22,7 @@
                            Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                 <ProgressBar x:Name="ProgressBar" Height="6" Minimum="0" Maximum="100" Margin="0,8,0,0" Visibility="Collapsed"
                              AutomationProperties.Name="Ход распознавания" />
-                <TextBlock x:Name="ErrorMessage" Style="{StaticResource Caption}" Foreground="{StaticResource Error}"
+                <TextBlock x:Name="ErrorMessage" Style="{StaticResource Caption}" Foreground="{DynamicResource Error}"
                            TextWrapping="Wrap" Margin="2,10,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
             </StackPanel>
         </Border>

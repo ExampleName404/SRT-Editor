@@ -34,6 +34,12 @@ public partial class EditorSettingsWindow : Window
         WindowPlacement.Attach(this, WindowPlacement.SettingsKey, allowResize: true, shouldSave: () => !settingsWereReset);
         TimeInputMode.SelectedIndex = editor.SplitTimeInput ? 1 : 0;
         TimeInputMode.SelectionChanged += TimeInputMode_SelectionChanged;
+        AppTheme.ReloadCatalog();
+        CustomThemesFolder.Text = AppPaths.ThemesDirectory;
+        ThemeSelection.ItemsSource = AppTheme.Catalog;
+        ThemeSelection.SelectedItem = AppTheme.Find(AppTheme.Current.Id);
+        ThemeHint.Text = AppTheme.Current.Description;
+        ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
         CacheFolder.Text = AppPaths.DataDirectory;
         ModelSelection.ItemsSource = WhisperModel.Catalog;
         ModelSelection.SelectedItem = WhisperModel.Selected;
@@ -53,6 +59,127 @@ public partial class EditorSettingsWindow : Window
 
         if (IsLoaded && IsVisible && SettingsTabs.SelectedContent is UIElement activeContent)
             LiquidGlassWindow.AnimateReveal(activeContent, offsetY: 8, durationMs: 180, startOpacity: 0.45);
+    }
+
+    private void ThemeSelection_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ThemeSelection.SelectedItem is not AppThemeInfo theme)
+            return;
+
+        var applied = AppTheme.Apply(theme.Id);
+        ThemeHint.Text = applied.Description;
+        try
+        {
+            EditorPreferences.SaveThemeId(applied.Id);
+            settingsWereReset = false;
+            ThemeStatus.Visibility = Visibility.Collapsed;
+            RefreshStorageSummary();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ThemeStatus.Text = $"Тема применена, но не удалось сохранить выбор: {exception.Message}";
+            ThemeStatus.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void CreateCustomTheme_Click(object sender, RoutedEventArgs e) => CreateCustomThemeCore();
+
+    private void OpenThemesFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AppTheme.EnsureThemesGuideFile();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            CustomThemesStatus.Text = $"Не удалось подготовить папку тем. {exception.Message}";
+            return;
+        }
+
+        if (TryOpenFolderInExplorer(AppPaths.ThemesDirectory, "папку пользовательских тем", out string? error))
+            CustomThemesStatus.Text = error;
+    }
+
+    private void ReloadThemes_Click(object sender, RoutedEventArgs e) => ReloadThemesCore();
+
+    internal string CreateCustomThemeCore()
+    {
+        try
+        {
+            var (created, filePath) = AppTheme.CreateTemplateTheme(AppTheme.Current);
+            ThemeSelection.SelectionChanged -= ThemeSelection_SelectionChanged;
+            try
+            {
+                ThemeSelection.ItemsSource = AppTheme.Catalog;
+                ThemeSelection.SelectedItem = created;
+            }
+            finally
+            {
+                ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
+            }
+
+            var applied = AppTheme.Apply(created.Id);
+            ThemeHint.Text = applied.Description;
+            try
+            {
+                EditorPreferences.SaveThemeId(applied.Id);
+                settingsWereReset = false;
+                ThemeStatus.Visibility = Visibility.Collapsed;
+                RefreshStorageSummary();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                ThemeStatus.Text = $"Тема применена, но не удалось сохранить выбор: {exception.Message}";
+                ThemeStatus.Visibility = Visibility.Visible;
+            }
+
+            CustomThemesStatus.Text =
+                $"Создан шаблон «{Path.GetFileName(filePath)}» и инструкция README.txt. Измените цвета в файле и нажмите «Обновить список».";
+            return filePath;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            CustomThemesStatus.Text = $"Не удалось создать шаблон темы. {exception.Message}";
+            return "";
+        }
+    }
+
+    internal IReadOnlyList<string> ReloadThemesCore()
+    {
+        string previousId = AppTheme.Current.Id;
+        var skipped = AppTheme.ReloadCatalog();
+        var applied = AppTheme.Apply(previousId);
+
+        ThemeSelection.SelectionChanged -= ThemeSelection_SelectionChanged;
+        try
+        {
+            ThemeSelection.ItemsSource = AppTheme.Catalog;
+            ThemeSelection.SelectedItem = applied;
+        }
+        finally
+        {
+            ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
+        }
+
+        ThemeHint.Text = applied.Description;
+        if (!string.Equals(previousId, applied.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                EditorPreferences.SaveThemeId(applied.Id);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                ThemeStatus.Text = $"Не удалось сохранить тему по умолчанию: {exception.Message}";
+                ThemeStatus.Visibility = Visibility.Visible;
+            }
+        }
+
+        int customCount = AppTheme.Catalog.Count - AppTheme.BuiltInCatalog.Count;
+        CustomThemesStatus.Text = skipped.Count == 0
+            ? $"Список обновлён. Своих тем: {customCount}."
+            : $"Список обновлён. Своих тем: {customCount}. Пропущено из-за ошибки JSON: {string.Join(", ", skipped)}.";
+        return skipped;
     }
 
     private void ModelSelection_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -389,6 +516,14 @@ public partial class EditorSettingsWindow : Window
         ModelSelection.SelectionChanged += ModelSelection_SelectionChanged;
         ModelStatus.Text = "";
         RefreshModelRows();
+
+        var defaultTheme = AppTheme.Apply(AppTheme.Default.Id);
+        ThemeSelection.SelectionChanged -= ThemeSelection_SelectionChanged;
+        ThemeSelection.ItemsSource = AppTheme.Catalog;
+        ThemeSelection.SelectedItem = defaultTheme;
+        ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
+        ThemeHint.Text = defaultTheme.Description;
+        ThemeStatus.Visibility = Visibility.Collapsed;
     }
 
     internal bool ResetSettingsCore()

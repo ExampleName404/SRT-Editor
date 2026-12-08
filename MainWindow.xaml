@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:SrtEditor"
         Title="{Binding WindowTitle}" Icon="Assets/SrtEditor.ico"
         Width="1260" Height="800" MinWidth="880" MinHeight="580"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource Canvas}" Foreground="{StaticResource Ink}"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="14" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
@@ -21,9 +21,9 @@
                         <Grid Background="Transparent">
                             <ContentPresenter />
                             <Border x:Name="Before" Height="2.5" CornerRadius="1.5" VerticalAlignment="Top" Margin="6,-4,6,0"
-                                    Background="{StaticResource Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
+                                    Background="{DynamicResource Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
                             <Border x:Name="After" Height="2.5" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="6,0,6,-4"
-                                    Background="{StaticResource Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
+                                    Background="{DynamicResource Accent}" Visibility="Collapsed" IsHitTestVisible="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="Before">
@@ -42,7 +42,7 @@
 
     <Grid>
         <!-- Subtle atmospheric Liquid Glass light bloom behind frosted panels (gentle 24fps GPU drift) -->
-        <Grid IsHitTestVisible="False" ClipToBounds="True">
+        <Grid x:Name="AmbientGlowLayer" Visibility="{DynamicResource AmbientGlowVisibility}" IsHitTestVisible="False" ClipToBounds="True">
             <Grid.Triggers>
                 <EventTrigger RoutedEvent="FrameworkElement.Loaded">
                     <BeginStoryboard>
@@ -141,8 +141,8 @@
             </Grid.ColumnDefinitions>
             <DockPanel Margin="2,0,12,0" VerticalAlignment="Center">
                 <TextBlock DockPanel.Dock="Left" Text="SRT Editor" FontFamily="{StaticResource DisplayFont}" FontSize="16.5" FontWeight="SemiBold"
-                           Foreground="{StaticResource Ink}" VerticalAlignment="Center" />
-                <TextBlock DockPanel.Dock="Left" Text="·" Style="{StaticResource Caption}" Foreground="{StaticResource Subtle}"
+                           Foreground="{DynamicResource Ink}" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Left" Text="·" Style="{StaticResource Caption}" Foreground="{DynamicResource Subtle}"
                            Margin="8,0,8,0" VerticalAlignment="Center" />
                 <Grid VerticalAlignment="Center">
                     <TextBlock x:Name="SubtitleFileLabel" Text="{Binding FileLabel}" Style="{StaticResource Caption}"
@@ -154,9 +154,9 @@
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <!-- Document Actions Floating Glass Pill Cluster (shadow isolated on sibling Border) -->
                 <Grid Margin="0,0,6,0">
-                    <Border CornerRadius="16" Background="{StaticResource GlassChromeFill}"
-                            BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
-                            Effect="{StaticResource GlassPillShadow}" IsHitTestVisible="False" />
+                    <Border CornerRadius="16" Background="{DynamicResource GlassChromeFill}"
+                            BorderBrush="{DynamicResource GlassChromeBorder}" BorderThickness="1"
+                            Effect="{DynamicResource GlassPillShadow}" IsHitTestVisible="False" />
                     <StackPanel Orientation="Horizontal" Margin="3">
                         <Button Content="Новый" Click="New_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+N" />
                         <Button Content="Открыть…" Click="Open_Click" Style="{StaticResource ToolbarGlassButton}" ToolTip="Ctrl+O" />
@@ -166,9 +166,9 @@
                 </Grid>
                 <!-- History & Utility Floating Glass Pill Cluster (shadow isolated on sibling Border) -->
                 <Grid>
-                    <Border CornerRadius="16" Background="{StaticResource GlassChromeFill}"
-                            BorderBrush="{StaticResource GlassChromeBorder}" BorderThickness="1"
-                            Effect="{StaticResource GlassPillShadow}" IsHitTestVisible="False" />
+                    <Border CornerRadius="16" Background="{DynamicResource GlassChromeFill}"
+                            BorderBrush="{DynamicResource GlassChromeBorder}" BorderThickness="1"
+                            Effect="{DynamicResource GlassPillShadow}" IsHitTestVisible="False" />
                     <StackPanel Orientation="Horizontal" Margin="3">
                         <Button x:Name="SubtitleUndo" Content="Отменить" Click="Undo_Click" Style="{StaticResource ToolbarGlassButton}"
                                 IsEnabled="{Binding CanUndo}" ToolTip="Ctrl+Z" />
@@ -194,7 +194,7 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- Left Content Pane: Subtitles -->
-                    <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
                             BorderThickness="1" CornerRadius="14" Padding="10,8,10,8">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -203,10 +203,10 @@
                             </Grid.RowDefinitions>
                             <DockPanel Margin="0,0,0,6">
                                 <Border DockPanel.Dock="Right" CornerRadius="9" Padding="8,2" Margin="8,0,0,2"
-                                        Background="#1AFFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                        Background="{DynamicResource SubtleFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                                         VerticalAlignment="Center">
                                     <TextBlock Text="{Binding BlockCount}" Style="{StaticResource Caption}"
-                                               Foreground="{StaticResource Ink}" />
+                                               Foreground="{DynamicResource Ink}" />
                                 </Border>
                                 <WrapPanel>
                                     <Button Content="Добавить блок" Click="Add_Click" Margin="0,0,6,2"
@@ -235,27 +235,27 @@
                                             <Border CornerRadius="12" BorderThickness="1">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="{StaticResource Card}" />
-                                                        <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+                                                        <Setter Property="Background" Value="{DynamicResource Card}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                                <Setter Property="BorderBrush" Value="{StaticResource LineHover}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource LineHover}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                                <Setter Property="Background" Value="{StaticResource CardSelected}" />
-                                                                <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                                                                <Setter Property="Background" Value="{DynamicResource CardSelected}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding HasWarning}" Value="True">
-                                                                <Setter Property="BorderBrush" Value="{StaticResource Warning}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Warning}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding HasError}" Value="True">
-                                                                <Setter Property="BorderBrush" Value="{StaticResource Error}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource Error}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </Border.Style>
                                             </Border>
-                                            <Border x:Name="CardHover" CornerRadius="12" Background="#12FFFFFF" Opacity="0" IsHitTestVisible="False">
+                                            <Border x:Name="CardHover" CornerRadius="12" Background="{DynamicResource CardHoverFill}" Opacity="0" IsHitTestVisible="False">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
                                                         <Style.Triggers>
@@ -287,18 +287,18 @@
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Margin="0,0,7,0">
-                                                    <Border CornerRadius="8" Padding="3,1" Background="#1AFFFFFF"
-                                                            BorderBrush="{StaticResource Line}" BorderThickness="1"
+                                                    <Border CornerRadius="8" Padding="3,1" Background="{DynamicResource SubtleFill}"
+                                                            BorderBrush="{DynamicResource Line}" BorderThickness="1"
                                                             HorizontalAlignment="Stretch">
                                                         <TextBlock Text="{Binding Number}" TextAlignment="Center"
                                                                    FontFamily="{StaticResource MonoFont}" FontSize="11.5"
-                                                                   FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                                                                   FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
                                                     </Border>
                                                     <Border Padding="1,3" Background="Transparent" Cursor="SizeAll"
                                                             ToolTip="Перетащить блок" PreviewMouseLeftButtonDown="Grip_MouseDown"
                                                             PreviewMouseMove="Grip_MouseMove" PreviewMouseLeftButtonUp="Grip_MouseUp">
                                                         <TextBlock Text="⠿" TextAlignment="Center" FontSize="15"
-                                                                   Foreground="{StaticResource Muted}" />
+                                                                   Foreground="{DynamicResource Muted}" />
                                                     </Border>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1">
@@ -326,11 +326,11 @@
                                                                 <Setter Property="Visibility" Value="Collapsed" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding HasError}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{StaticResource Error}" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Error}" />
                                                                         <Setter Property="Visibility" Value="Visible" />
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding HasWarning}" Value="True">
-                                                                        <Setter Property="Foreground" Value="{StaticResource Warning}" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Warning}" />
                                                                         <Setter Property="Visibility" Value="Visible" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
@@ -344,7 +344,7 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                             <Button x:Name="OpenSrtEmptyPanel" Grid.Row="1" Margin="0,2,0,2"
-                                    Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"
+                                    Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}"
                                     BorderThickness="1" MinHeight="0" Padding="24"
                                     Click="OpenSrt_Click" AllowDrop="True"
                                     PreviewDragOver="OpenSrtPanel_DragOver" PreviewDrop="OpenSrtPanel_Drop"
@@ -354,7 +354,7 @@
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock Text="Нажмите, чтобы открыть SRT"
                                                FontFamily="{StaticResource DisplayFont}" FontSize="15" FontWeight="SemiBold"
-                                               Foreground="{StaticResource Ink}" HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource Ink}" HorizontalAlignment="Center" />
                                     <TextBlock Text="или перетащите файл .srt сюда · можно также добавить первый блок"
                                                Style="{StaticResource Caption}" Margin="0,6,0,0"
                                                HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
@@ -370,7 +370,7 @@
                                   AutomationProperties.Name="Ширина списка и предпросмотра" />
 
                     <!-- Right Content Pane: SRT Preview & Diff -->
-                    <Border Grid.Column="2" Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                    <Border Grid.Column="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
                             BorderThickness="1" CornerRadius="14" Padding="10,8,10,8">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -386,8 +386,8 @@
                             <WrapPanel Grid.Row="1" Margin="2,0,2,6"
                                        Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
                                 <TextBlock Text="{Binding ComparisonLabel}" FontSize="12" FontWeight="SemiBold"
-                                           VerticalAlignment="Center" Foreground="{StaticResource Ink}" />
-                                <TextBlock Text="·" Style="{StaticResource Caption}" Foreground="{StaticResource Subtle}"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource Ink}" />
+                                <TextBlock Text="·" Style="{StaticResource Caption}" Foreground="{DynamicResource Subtle}"
                                            VerticalAlignment="Center" Margin="6,0,6,0" />
                                 <TextBlock Text="{Binding DiffSummary}" Style="{StaticResource Caption}"
                                            VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -409,13 +409,13 @@
                                     </Style>
                                 </TextBox.Style>
                             </TextBox>
-                            <Border Grid.Row="2" Background="{StaticResource Field}" BorderBrush="{StaticResource Line}"
+                            <Border Grid.Row="2" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}"
                                     BorderThickness="1" CornerRadius="10" Padding="1"
                                     Visibility="{Binding ShowChanges, Converter={StaticResource VisibleWhenTrue}}">
                                 <RichTextBox x:Name="DiffPreview" IsReadOnly="True" IsUndoEnabled="False"
-                                             Background="Transparent" Foreground="{StaticResource Ink}"
+                                             Background="Transparent" Foreground="{DynamicResource Ink}"
                                              BorderThickness="0" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Padding="8"
-                                             SelectionBrush="{StaticResource Selection}" VerticalScrollBarVisibility="Auto"
+                                             SelectionBrush="{DynamicResource Selection}" VerticalScrollBarVisibility="Auto"
                                              HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Изменения SRT"
                                              ContextMenuOpening="DiffPreview_ContextMenuOpening">
                                     <RichTextBox.Document>
@@ -461,7 +461,7 @@
                             <Style TargetType="Line">
                                 <Setter Property="Stretch" Value="Fill" />
                                 <Setter Property="VerticalAlignment" Value="Center" />
-                                <Setter Property="Stroke" Value="{StaticResource SplitterGuide}" />
+                                <Setter Property="Stroke" Value="{DynamicResource SplitterGuide}" />
                                 <Setter Property="StrokeThickness" Value="1.2" />
                                 <Setter Property="StrokeDashArray" Value="4,5" />
                                 <Setter Property="StrokeDashCap" Value="Round" />
@@ -470,19 +470,19 @@
                         </Grid.Resources>
                         <Line x:Name="LeftGuide" X1="1" Margin="4,0,0,0" />
                         <Border x:Name="Grip" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Width="44" Height="5" CornerRadius="2.5" Background="#47FFFFFF" />
+                                Width="44" Height="5" CornerRadius="2.5" Background="{DynamicResource SplitterGripFill}" />
                         <Line x:Name="RightGuide" Grid.Column="2" X2="1" Margin="0,0,4,0" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
-                            <Setter TargetName="RightGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
-                            <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}" />
+                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{DynamicResource AccentHover}" />
+                            <Setter TargetName="RightGuide" Property="Stroke" Value="{DynamicResource AccentHover}" />
+                            <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Accent}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
-                            <Setter TargetName="RightGuide" Property="Stroke" Value="{StaticResource AccentHover}" />
-                            <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}" />
+                            <Setter TargetName="LeftGuide" Property="Stroke" Value="{DynamicResource AccentHover}" />
+                            <Setter TargetName="RightGuide" Property="Stroke" Value="{DynamicResource AccentHover}" />
+                            <Setter TargetName="Grip" Property="Background" Value="{DynamicResource Accent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -497,7 +497,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="SubtitleStatus" Text="{Binding Status}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="VoiceoverStatus" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
-            <TextBlock x:Name="SubtitleValidation" Grid.Column="1" Text="{Binding Validation}" Foreground="{StaticResource Warning}"
+            <TextBlock x:Name="SubtitleValidation" Grid.Column="1" Text="{Binding Validation}" Foreground="{DynamicResource Warning}"
                        FontSize="12" FontWeight="Medium" Margin="12,0,0,0" />
         </Grid>
         </Grid>

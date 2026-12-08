@@ -143,6 +143,8 @@ public partial class AudioPanel : UserControl
         ApplyWaveColumnRatio(EditorPreferences.ReadMainLayout().AudioWaveRatio);
     }
 
+    internal void RefreshTheme() => WaveDisplay.RefreshTheme();
+
     private void ApplyAudioVolumeFromPreferences()
     {
         volumeSaveTimer.Stop();

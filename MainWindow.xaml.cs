@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         LiquidGlassWindow.Apply(this);
+        AppTheme.Changed += OnThemeChanged;
         placement = WindowPlacement.Attach(this, WindowPlacement.MainKey, allowResize: true, saveOnClose: false);
         LocationChanged += (_, _) => MarkWindowStateDirtyIfLoaded();
         SizeChanged += (_, _) => MarkWindowStateDirtyIfLoaded();
@@ -399,6 +400,12 @@ public partial class MainWindow : Window
             ResetLayoutToDefaults();
     }
 
+    private void OnThemeChanged(AppThemeInfo _)
+    {
+        InlinePreview.Refresh(DiffPreview, editor.PreviewRows);
+        SoundPanel.RefreshTheme();
+    }
+
     private void Editor_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(EditorViewModel.PreviewRows))
@@ -587,6 +594,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        AppTheme.Changed -= OnThemeChanged;
         editRefreshTimer.Stop();
         if (!suppressStateSaveUntilChanged)
         {

@@ -26,7 +26,8 @@ internal static class Program
             ("Automatic voiceover boundaries", VoiceoverAutoSplitTests.Run),
             ("Voiceover documents and tabs", VoiceoverDocumentTests.Run),
             ("Whisper model cache", WhisperModelTests.Run),
-            ("Window, layout, volume and file persistence", PersistenceTests.Run)
+            ("Window, layout, volume and file persistence", PersistenceTests.Run),
+            ("Themes and live interface switching", ThemeTests.Run)
         ];
         int failed = 0;
         try

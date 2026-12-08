@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Настройки" Icon="Assets/SrtEditor.ico"
         Width="660" Height="620" MinWidth="580" MinHeight="460"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{StaticResource Canvas}"
-        Foreground="{StaticResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="14"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource Canvas}"
+        Foreground="{DynamicResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="14"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         UseLayoutRounding="True" Closing="Window_Closing">
     <Grid Margin="20,16,20,18">
@@ -18,7 +18,7 @@
             <TabItem x:Name="EditorTab" Header="Редактор">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
                     <StackPanel Margin="0,0,4,0">
-                        <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
                                 BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock Text="Формат ввода времени" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
@@ -26,12 +26,12 @@
                                     <ComboBoxItem Content="Одно поле (00:00:00,000)" />
                                     <ComboBoxItem Content="Отдельные поля (HH, MM, SS, MS)" />
                                 </ComboBox>
-                                <TextBlock x:Name="TimeInputStatus" Foreground="{StaticResource Error}" FontSize="12"
+                                <TextBlock x:Name="TimeInputStatus" Foreground="{DynamicResource Error}" FontSize="12"
                                            TextWrapping="Wrap" Visibility="Collapsed" Margin="2,8,0,0" />
                             </StackPanel>
                         </Border>
 
-                        <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
                                 BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Модели Whisper" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
@@ -54,14 +54,14 @@
                                     <ItemsControl x:Name="ModelList">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border Background="{StaticResource Card}" BorderBrush="{StaticResource Line}"
+                                                <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}"
                                                         BorderThickness="1" CornerRadius="14" Margin="0,0,0,6" Padding="12,8">
                                                     <DockPanel>
                                                         <Button DockPanel.Dock="Right" Content="{Binding ActionLabel}" Click="ModelAction_Click"
                                                                 AutomationProperties.Name="{Binding ActionName}" MinWidth="104" Margin="10,0,0,0"
                                                                 VerticalAlignment="Center" />
                                                         <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
                                                             <TextBlock Text="{Binding Details}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                                         </StackPanel>
                                                     </DockPanel>
@@ -87,7 +87,7 @@
             <TabItem x:Name="FilesTab" Header="Файлы и кэш">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
                     <StackPanel Margin="0,0,4,0">
-                        <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
                                 BorderThickness="1" CornerRadius="18" Padding="16,14">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,6">
@@ -130,19 +130,44 @@
             <TabItem x:Name="InterfaceTab" Header="Интерфейс">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
                     <StackPanel Margin="0,0,4,0">
-                        <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource GlassChromeBorder}"
-                                BorderThickness="1" CornerRadius="18" Padding="16,14">
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock Text="Тема оформления" Style="{StaticResource SectionTitle}" />
                                 <TextBlock Text="Выберите внешний вид интерфейса редактора."
                                            Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,10" />
-                                <ComboBox x:Name="ThemeSelection" HorizontalAlignment="Stretch" SelectedIndex="0"
-                                          AutomationProperties.Name="Тема оформления">
-                                    <ComboBoxItem Content="Liquid Glass (тёмное стекло)" Tag="liquid-glass" />
-                                </ComboBox>
+                                <ComboBox x:Name="ThemeSelection" HorizontalAlignment="Stretch" DisplayMemberPath="DisplayName"
+                                          AutomationProperties.Name="Тема оформления" />
                                 <TextBlock x:Name="ThemeHint"
-                                           Text="Сейчас активна тема Liquid Glass. Дополнительные темы оформления можно будет выбрать здесь после их добавления."
                                            Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,10,0,0" />
+                                <TextBlock x:Name="ThemeStatus" Foreground="{DynamicResource Error}" FontSize="12"
+                                           TextWrapping="Wrap" Visibility="Collapsed" Margin="2,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="18" Padding="16,14">
+                            <StackPanel>
+                                <TextBlock Text="Свои темы (JSON)" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Собственные темы хранятся в виде файлов .json в папке ниже. В каждом файле можно указать базовую тему (base) и переопределить цвета (colors) в формате #RRGGBB — правки применяются сразу по кнопке «Обновить список»."
+                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                <TextBox x:Name="CustomThemesFolder" IsReadOnly="True" TextWrapping="Wrap"
+                                         FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                         AutomationProperties.Name="Папка пользовательских тем" />
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button x:Name="CreateCustomThemeButton" Content="Создать свою тему"
+                                            Click="CreateCustomTheme_Click" Style="{StaticResource PrimaryButton}"
+                                            Margin="0,0,8,4"
+                                            ToolTip="Создать готовый JSON-шаблон темы на основе текущей и открыть README.txt с подсказкой" />
+                                    <Button x:Name="OpenThemesFolderButton" Content="Открыть папку тем"
+                                            Click="OpenThemesFolder_Click" Margin="0,0,8,4"
+                                            ToolTip="Открыть папку пользовательских тем и README.txt в Проводнике" />
+                                    <Button x:Name="ReloadThemesButton" Content="Обновить список"
+                                            Click="ReloadThemes_Click" Margin="0,0,0,4"
+                                            ToolTip="Перечитать .json файлы из папки тем и сразу применить изменения активной темы" />
+                                </WrapPanel>
+                                <TextBlock x:Name="CustomThemesStatus" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite" Margin="2,6,0,0" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -150,7 +175,7 @@
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,14,0,0"
+        <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,14,0,0"
                 Padding="2,12,2,0">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Закрыть" IsCancel="True" Margin="14,0,0,0" />
@@ -158,7 +183,7 @@
                     <TextBlock x:Name="ReleaseVersion" Style="{StaticResource Caption}" Margin="0,0,14,0" />
                     <TextBlock Style="{StaticResource Caption}">
                         <Hyperlink NavigateUri="https://github.com/ExampleName404" RequestNavigate="GitHub_RequestNavigate"
-                                   Foreground="{StaticResource AccentHover}"
+                                   Foreground="{DynamicResource AccentHover}"
                                    ToolTip="{Binding NavigateUri, RelativeSource={RelativeSource Self}}">GitHub</Hyperlink>
                     </TextBlock>
                 </StackPanel>

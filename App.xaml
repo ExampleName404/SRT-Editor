@@ -5,6 +5,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Theme.LiquidGlass.xaml" />
                 <ResourceDictionary Source="EditorTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

@@ -39,6 +39,8 @@ internal static class EditorPreferences
 
     public static string? ReadWhisperModelDirectory() => ReadString("whisperModelDirectory");
 
+    public static string? ReadThemeId() => ReadNonEmptyString("theme");
+
     public static double ReadAudioVolume()
     {
         if (TryGetFiniteDouble(ReadSettings()["audioVolume"], out double volume))
@@ -112,6 +114,9 @@ internal static class EditorPreferences
 
     public static void SaveWhisperModelId(string id) =>
         Save(settings => settings["whisperModel"] = id);
+
+    public static void SaveThemeId(string id) =>
+        Save(settings => settings["theme"] = id);
 
     public static void SaveWhisperModelDirectory(string? directory) =>
         Save(settings =>

@@ -12,6 +12,7 @@ internal static class LiquidGlassWindow
     private const int DwmwaWindowCornerPreference = 33;
     private const int DwmwaSystemBackdropType = 38;
     private const int DwmwcpRound = 2;
+    private const int DwmsbtNone = 1;
     private const int DwmsbtTransientWindow = 3; // Frosted Acrylic glass backdrop
 
     private static readonly IEasingFunction SmoothEase = CreateSmoothEase();
@@ -37,8 +38,7 @@ internal static class LiquidGlassWindow
         ShiftToolTip.Attach(window);
         window.SourceInitialized += OnSourceInitialized;
         window.Loaded += OnWindowLoaded;
-        if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
-            ApplyBackdrop(window);
+        ApplyTheme(window, AppTheme.Current);
     }
 
     internal static void AnimateReveal(UIElement element, double offsetY = 12, int durationMs = 210, double startOpacity = 0.0)
@@ -85,11 +85,13 @@ internal static class LiquidGlassWindow
     private static void OnSourceInitialized(object? sender, EventArgs e)
     {
         if (sender is Window window)
-            ApplyBackdrop(window);
+            ApplyTheme(window, AppTheme.Current);
     }
 
-    private static void ApplyBackdrop(Window window)
+    internal static void ApplyTheme(Window window, AppThemeInfo theme)
     {
+        window.SetResourceReference(Window.BackgroundProperty, "Canvas");
+
         var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero)
             return;
@@ -98,7 +100,7 @@ internal static class LiquidGlassWindow
         {
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             {
-                int dark = 1;
+                int dark = theme.IsDark ? 1 : 0;
                 _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
             }
 
@@ -111,19 +113,34 @@ internal static class LiquidGlassWindow
             if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
                 return;
 
-            var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-            if (DwmExtendFrameIntoClientArea(hwnd, ref margins) != 0)
-                return;
+            if (theme.UseGlassBackdrop)
+            {
+                var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+                if (DwmExtendFrameIntoClientArea(hwnd, ref margins) != 0)
+                    return;
 
-            int backdrop = DwmsbtTransientWindow;
-            if (DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref backdrop, sizeof(int)) != 0)
-                return;
+                int backdrop = DwmsbtTransientWindow;
+                if (DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref backdrop, sizeof(int)) != 0)
+                    return;
 
-            if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
-                target.BackgroundColor = Colors.Transparent;
+                if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
+                    target.BackgroundColor = Colors.Transparent;
 
-            if (window.TryFindResource("GlassWindowBackdrop") is Brush translucentBackdrop)
-                window.Background = translucentBackdrop;
+                window.SetResourceReference(Window.BackgroundProperty, "GlassWindowBackdrop");
+            }
+            else
+            {
+                int backdrop = DwmsbtNone;
+                _ = DwmSetWindowAttribute(hwnd, DwmwaSystemBackdropType, ref backdrop, sizeof(int));
+
+                var margins = new Margins();
+                _ = DwmExtendFrameIntoClientArea(hwnd, ref margins);
+
+                if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
+                    target.BackgroundColor = theme.WindowFallbackColor;
+
+                window.SetResourceReference(Window.BackgroundProperty, "Canvas");
+            }
         }
         catch (DllNotFoundException)
         {

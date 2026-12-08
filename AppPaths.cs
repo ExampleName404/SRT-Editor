@@ -39,6 +39,7 @@ internal static class AppPaths
     public static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
     public static string VersionsDirectory => Path.Combine(DataDirectory, "versions");
     public static string DefaultModelsDirectory => Path.Combine(DataDirectory, "models");
+    public static string ThemesDirectory => Path.Combine(DataDirectory, "themes");
     public static string CrashLogPath => Path.Combine(DataDirectory, "crash.log");
     public static string TempAudioDirectory => Path.Combine(Path.GetTempPath(), "SrtEditor", "audio");
 
