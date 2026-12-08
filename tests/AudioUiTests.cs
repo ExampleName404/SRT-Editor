@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -169,6 +170,36 @@ internal static class AudioUiTests
                    !settings.ToggleLicensesCore() &&
                    aboutLicenses.Visibility == Visibility.Collapsed,
             "About tab lazily loads embedded ThirdPartyNotices.txt and toggles visibility cleanly.");
+
+        var authorNickButton = (Button)settings.FindName("AboutAuthorNickButton");
+        var authorGitHubText = (TextBlock)settings.FindName("AboutAuthorGitHubText");
+        var easterEggCard = (Border)settings.FindName("EasterEggCard");
+        var easterEggText = (TextBlock)settings.FindName("EasterEggSubtitleText");
+        Check.True(EditorSettingsWindow.FormatOsDescription(new Version(10, 0, 26300, 0), Architecture.X64, "Microsoft Windows 10.0.26300.0") == "Windows 11 (сборка 26300, X64)" &&
+                   EditorSettingsWindow.FormatOsDescription(new Version(10, 0, 19045, 0), Architecture.X64, "Microsoft Windows 10.0.19045.0") == "Windows 10 (сборка 19045, X64)",
+            "FormatOsDescription translates Windows build numbers into readable Windows 11/10 strings.");
+        Check.True(authorNickButton.Content?.ToString() == "@dever" &&
+                   authorGitHubText.Text.Contains("ExampleName404", StringComparison.Ordinal) &&
+                   easterEggCard.Visibility == Visibility.Collapsed,
+            "About tab displays @dever / ExampleName404 authorship and keeps the Easter egg card hidden initially.");
+        Check.True(!settings.TriggerAuthorEasterEggCore() &&
+                   !settings.TriggerAuthorEasterEggCore() &&
+                   !settings.TriggerAuthorEasterEggCore() &&
+                   !settings.TriggerAuthorEasterEggCore() &&
+                   easterEggCard.Visibility == Visibility.Collapsed,
+            "First 4 clicks on @dever build up teasers without unlocking the secret credits card prematurely.");
+        Check.True(settings.TriggerAuthorEasterEggCore() &&
+                   easterEggCard.Visibility == Visibility.Visible &&
+                   easterEggText.Text.Contains("@dever / ExampleName404", StringComparison.Ordinal) &&
+                   easterEggText.Text.Contains("-->", StringComparison.Ordinal),
+            "5th click on @dever unlocks the Director's Cut SRT Easter egg card.");
+        string firstQuote = easterEggText.Text;
+        settings.NextEasterEggQuoteCore();
+        Check.True(easterEggText.Text != firstQuote,
+            "NextEasterEggQuoteCore cycles to another secret SRT take.");
+        settings.HideEasterEggCore();
+        Check.True(easterEggCard.Visibility == Visibility.Collapsed,
+            "HideEasterEggCore dismisses the Easter egg card cleanly.");
 
         settingsTabs.SelectedItem = editorTab;
         settingsContent.Measure(new Size(820, 760));

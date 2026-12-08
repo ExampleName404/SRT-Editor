@@ -331,9 +331,16 @@
                                 BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,10">
                             <StackPanel>
                                 <DockPanel>
-                                    <Border DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="14"
+                                    <Border x:Name="AboutLogoBorder" DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="14"
                                             Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}"
-                                            BorderThickness="1" Padding="4" Margin="0,0,14,0" VerticalAlignment="Center">
+                                            BorderThickness="1" Padding="4" Margin="0,0,14,0" VerticalAlignment="Center"
+                                            RenderTransformOrigin="0.5,0.5">
+                                        <Border.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="AboutLogoScale" ScaleX="1" ScaleY="1" />
+                                                <RotateTransform x:Name="AboutLogoRotate" Angle="0" />
+                                            </TransformGroup>
+                                        </Border.RenderTransform>
                                         <Image Source="Assets/SrtEditor.ico" Width="46" Height="46"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                     </Border>
@@ -348,7 +355,15 @@
                                         </DockPanel>
                                         <TextBlock Text="Настольный редактор субтитров .srt с аудиоволной, пословной синхронизацией Whisper, текстом озвучки и историей версий."
                                                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                        <TextBlock Text="Автор: @dever" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                            <TextBlock Text="Автор: " Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                            <Button x:Name="AboutAuthorNickButton" Content="@dever"
+                                                    Style="{StaticResource SubtleLinkButton}" FontSize="12" FontWeight="SemiBold"
+                                                    Click="AuthorNick_Click" VerticalAlignment="Center"
+                                                    ToolTip="Нажми на @dever…" />
+                                            <TextBlock x:Name="AboutAuthorGitHubText" Text=" / ExampleName404"
+                                                       Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </DockPanel>
                                 <WrapPanel Margin="0,12,0,0">
@@ -356,9 +371,9 @@
                                             Click="OpenGitHubRepo_Click" Style="{StaticResource PrimaryButton}"
                                             Margin="0,0,8,4"
                                             ToolTip="Открыть страницу проекта SRT Editor на GitHub" />
-                                    <Button x:Name="AboutAuthorProfileButton" Content="Профиль @dever"
+                                    <Button x:Name="AboutAuthorProfileButton" Content="Профиль ExampleName404"
                                             Click="OpenAuthorProfile_Click" Margin="0,0,8,4"
-                                            ToolTip="Открыть профиль автора на GitHub" />
+                                            ToolTip="Открыть профиль ExampleName404 на GitHub" />
                                     <Button x:Name="CopyDiagnosticsButton" Content="Скопировать сведения"
                                             Click="CopyDiagnostics_Click" Margin="0,0,0,4"
                                             ToolTip="Скопировать версию приложения, параметры среды и пути в буфер обмена" />
@@ -366,6 +381,37 @@
                                 <TextBlock x:Name="AboutStatusText" Style="{StaticResource Caption}" TextWrapping="Wrap"
                                            AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="2,6,0,0" />
                             </StackPanel>
+                        </Border>
+
+                        <!-- Hidden Director's Cut Easter Egg Card -->
+                        <Border x:Name="EasterEggCard" Background="{DynamicResource CardSelected}"
+                                BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="18"
+                                Padding="16,14" Margin="0,0,0,10" Visibility="Collapsed">
+                            <Grid>
+                                <Canvas x:Name="EasterEggConfettiCanvas" IsHitTestVisible="False" ClipToBounds="True" />
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock x:Name="EasterEggTakeCounter" DockPanel.Dock="Right"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                                   Foreground="{DynamicResource AccentHover}" VerticalAlignment="Center" />
+                                        <TextBlock Text="🎬 Секретные титры · Director's Cut"
+                                                   Style="{StaticResource SectionTitle}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    </DockPanel>
+                                    <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}"
+                                            BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,8,0,10">
+                                        <TextBlock x:Name="EasterEggSubtitleText" FontFamily="{StaticResource MonoFont}"
+                                                   FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Ink}" />
+                                    </Border>
+                                    <WrapPanel>
+                                        <Button x:Name="EasterEggNextButton" Content="Следующий дубль"
+                                                Click="EasterEggNext_Click" Style="{StaticResource PrimaryButton}"
+                                                Margin="0,0,8,0" />
+                                        <Button x:Name="EasterEggCloseButton" Content="Скрыть"
+                                                Click="EasterEggClose_Click" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Grid>
                         </Border>
 
                         <!-- Environment & Paths -->
@@ -484,7 +530,12 @@
                                    ToolTip="{Binding NavigateUri, RelativeSource={RelativeSource Self}}">GitHub</Hyperlink>
                     </TextBlock>
                 </StackPanel>
-                <TextBlock Text="Автор @dever" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Автор " Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                    <Button x:Name="FooterAuthorNickButton" Content="@dever" Style="{StaticResource SubtleLinkButton}"
+                            FontSize="12" Click="FooterAuthorNick_Click" VerticalAlignment="Center" />
+                    <TextBlock Text=" / ExampleName404" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                </StackPanel>
             </DockPanel>
         </Border>
     </Grid>

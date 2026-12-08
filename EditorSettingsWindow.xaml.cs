@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Navigation;
 using System.Windows.Threading;
 
@@ -17,8 +18,22 @@ public partial class EditorSettingsWindow : Window
 {
     private const string GitHubProfileUrl = "https://github.com/ExampleName404";
     private const string GitHubRepoUrl = "https://github.com/ExampleName404/SRT-Editor";
+    private const int EasterEggUnlockClicks = 5;
 
     private sealed record ShortcutRow(string Keys, string Description);
+
+    private static readonly string[] EasterEggTakes =
+    [
+        "00:00:00,404 --> 00:00:04,040\n@dever / ExampleName404: ошибка 404 — баги не найдены,\nнайдены только идеально подогнанные субтитры.",
+        "00:00:12,345 --> 00:00:16,789\nРежиссёрская версия @dever:\nни одной лишней миллисекунды на таймлайне.",
+        "00:01:01,000 --> 00:01:05,500\nПока Whisper распознаёт аудио,\nExampleName404 подбирает идеальный акцент в 2 часа ночи.",
+        "00:02:22,222 --> 00:02:26,000\nМагнит притягивает границы так мягко,\nчто даже VBR-хвост Ogg больше не спорит с @dever.",
+        "00:03:14,159 --> 00:03:18,404\nПередайте в монтажёрскую: поправка времени выставлена,\nпересечений ноль — можно собирать релиз.",
+        "00:04:04,404 --> 00:04:09,000\nСекретный статус ExampleName404:\nCtrl+S нажат 42 раза — душа спокойна.",
+        "00:05:55,000 --> 00:06:00,000\nСпециальный бонус-трек для того, кто 5 раз\nпоздоровался с @dever в «О программе»!"
+    ];
+
+    private static readonly IEasingFunction EasterEggEase = CreateEasterEggEase();
 
     private static readonly IReadOnlyList<ShortcutRow> ShortcutRows = Array.AsReadOnly(
     [
@@ -41,6 +56,10 @@ public partial class EditorSettingsWindow : Window
     private bool suppressGlassSlider;
     private bool glassTransparencyDirty;
     private string appVersion = "";
+    private int authorClickCount;
+    private int easterEggTakeIndex;
+    private int easterEggTakeCounter;
+    private bool easterEggUnlocked;
 
     internal bool SettingsWereReset => settingsWereReset;
 
@@ -848,10 +867,190 @@ public partial class EditorSettingsWindow : Window
         AboutVersionBadge.Text = $"v{appVersion}";
         AboutVersionValue.Text = $"{appVersion} ({RuntimeInformation.ProcessArchitecture})";
         AboutRuntimeValue.Text = RuntimeInformation.FrameworkDescription;
-        AboutOsValue.Text = $"{RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.OSArchitecture})";
+        AboutOsValue.Text = FormatOsDescription(
+            Environment.OSVersion.Version,
+            RuntimeInformation.OSArchitecture,
+            RuntimeInformation.OSDescription);
         AboutThemeValue.Text = AppTheme.Current.DisplayName;
         AboutExecutablePath.Text = Environment.ProcessPath ?? AppContext.BaseDirectory;
         AboutShortcutsList.ItemsSource = ShortcutRows;
+    }
+
+    internal static string FormatOsDescription(Version osVersion, Architecture arch, string fallbackDescription)
+    {
+        if (osVersion.Major == 10 && osVersion.Build >= 22000)
+            return $"Windows 11 (сборка {osVersion.Build}, {arch})";
+        if (osVersion.Major == 10 && osVersion.Build > 0)
+            return $"Windows 10 (сборка {osVersion.Build}, {arch})";
+
+        return $"{fallbackDescription.Trim()} ({arch})";
+    }
+
+    private void AuthorNick_Click(object sender, RoutedEventArgs e) => TriggerAuthorEasterEggCore();
+
+    private void FooterAuthorNick_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsTabs.SelectedItem = AboutTab;
+        TriggerAuthorEasterEggCore();
+    }
+
+    private void EasterEggNext_Click(object sender, RoutedEventArgs e) => NextEasterEggQuoteCore();
+
+    private void EasterEggClose_Click(object sender, RoutedEventArgs e) => HideEasterEggCore();
+
+    internal bool TriggerAuthorEasterEggCore()
+    {
+        authorClickCount++;
+        if (authorClickCount < EasterEggUnlockClicks && !easterEggUnlocked)
+        {
+            string teaser = authorClickCount switch
+            {
+                1 => "00:00:00,001 --> 00:00:01,500 · @dever на связи…",
+                2 => "Тайминг идеальный. Ещё чуть-чуть…",
+                3 => "Почти синхронизировалось… (осталось 2 клика)",
+                _ => "Обнаружена скрытая дорожка субтитров! (последний клик)"
+            };
+            SetAboutStatus(teaser);
+            AnimateAboutLogo(fullSpin: false);
+            return false;
+        }
+
+        bool firstUnlock = !easterEggUnlocked;
+        easterEggUnlocked = true;
+        SetAboutStatus("");
+
+        if (firstUnlock)
+            easterEggTakeIndex = 0;
+        else
+            easterEggTakeIndex = (easterEggTakeIndex + 1) % EasterEggTakes.Length;
+
+        ShowCurrentEasterEggTake(animateReveal: firstUnlock);
+        AnimateAboutLogo(fullSpin: true);
+        LaunchEasterEggSparkles();
+        return true;
+    }
+
+    internal void NextEasterEggQuoteCore()
+    {
+        easterEggUnlocked = true;
+        easterEggTakeIndex = (easterEggTakeIndex + 1) % EasterEggTakes.Length;
+        ShowCurrentEasterEggTake(animateReveal: false);
+        AnimateAboutLogo(fullSpin: false);
+        LaunchEasterEggSparkles();
+    }
+
+    internal void HideEasterEggCore()
+    {
+        EasterEggConfettiCanvas.Children.Clear();
+        EasterEggCard.Visibility = Visibility.Collapsed;
+        SetAboutStatus("");
+    }
+
+    private void ShowCurrentEasterEggTake(bool animateReveal)
+    {
+        bool wasCollapsed = EasterEggCard.Visibility != Visibility.Visible;
+        EasterEggCard.Visibility = Visibility.Visible;
+        easterEggTakeCounter++;
+        EasterEggTakeCounter.Text = $"Дубль #{easterEggTakeCounter}";
+        EasterEggSubtitleText.Text = $"{easterEggTakeCounter}\n{EasterEggTakes[easterEggTakeIndex]}";
+
+        if ((animateReveal || wasCollapsed) && IsLoaded && IsVisible)
+            LiquidGlassWindow.AnimateReveal(EasterEggCard, offsetY: 8, durationMs: 200, startOpacity: 0.45);
+    }
+
+    private void AnimateAboutLogo(bool fullSpin)
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+            return;
+
+        var pulse = new DoubleAnimation(1.0, fullSpin ? 1.16 : 1.09, TimeSpan.FromMilliseconds(130))
+        {
+            AutoReverse = true,
+            EasingFunction = EasterEggEase
+        };
+        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
+        AboutLogoScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
+
+        var spin = fullSpin
+            ? new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(520))
+            {
+                FillBehavior = FillBehavior.Stop,
+                EasingFunction = EasterEggEase
+            }
+            : new DoubleAnimation(-7, 0, TimeSpan.FromMilliseconds(220))
+            {
+                FillBehavior = FillBehavior.Stop,
+                EasingFunction = EasterEggEase
+            };
+        AboutLogoRotate.BeginAnimation(RotateTransform.AngleProperty, spin);
+    }
+
+    private void LaunchEasterEggSparkles()
+    {
+        if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation)
+            return;
+
+        EasterEggConfettiCanvas.Children.Clear();
+        double width = Math.Max(EasterEggCard.ActualWidth, 360);
+        double height = Math.Max(EasterEggCard.ActualHeight, 120);
+
+        Brush[] palette =
+        [
+            FindResource("Accent") as Brush ?? Brushes.DeepSkyBlue,
+            FindResource("AccentHover") as Brush ?? Brushes.LightSkyBlue,
+            FindResource("Success") as Brush ?? Brushes.LightGreen,
+            FindResource("Warning") as Brush ?? Brushes.Gold,
+            MakeSparkleBrush(Color.FromRgb(0xF4, 0x72, 0xB6))
+        ];
+
+        var random = Random.Shared;
+        const int particleCount = 16;
+        for (int index = 0; index < particleCount; index++)
+        {
+            double size = random.Next(5, 9);
+            System.Windows.Shapes.Shape particle = index % 2 == 0
+                ? new System.Windows.Shapes.Ellipse { Width = size, Height = size }
+                : new System.Windows.Shapes.Rectangle { Width = size, Height = size * 0.65, RadiusX = 1.5, RadiusY = 1.5 };
+            particle.Fill = palette[index % palette.Length];
+            particle.IsHitTestVisible = false;
+
+            var transform = new TranslateTransform();
+            particle.RenderTransform = transform;
+
+            double startX = width * (0.12 + 0.76 * (index / (double)(particleCount - 1)));
+            double startY = random.Next(10, (int)Math.Max(18, height * 0.35));
+            Canvas.SetLeft(particle, startX);
+            Canvas.SetTop(particle, startY);
+            EasterEggConfettiCanvas.Children.Add(particle);
+
+            var duration = TimeSpan.FromMilliseconds(random.Next(550, 920));
+            double driftX = random.Next(-54, 55);
+            double driftY = random.Next(-22, 48);
+
+            transform.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(0, driftX, duration) { EasingFunction = EasterEggEase });
+            transform.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(0, driftY, duration) { EasingFunction = EasterEggEase });
+
+            var fade = new DoubleAnimation(0.95, 0.0, duration) { EasingFunction = EasterEggEase };
+            if (index == particleCount - 1)
+                fade.Completed += (_, _) => EasterEggConfettiCanvas.Children.Clear();
+            particle.BeginAnimation(OpacityProperty, fade);
+        }
+    }
+
+    private static SolidColorBrush MakeSparkleBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static IEasingFunction CreateEasterEggEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
     }
 
     private void OpenGitHubRepo_Click(object sender, RoutedEventArgs e) =>
@@ -889,7 +1088,7 @@ public partial class EditorSettingsWindow : Window
     internal string BuildDiagnosticsSummaryCore() =>
         $"SRT Editor v{appVersion} ({RuntimeInformation.ProcessArchitecture}){Environment.NewLine}" +
         $".NET: {RuntimeInformation.FrameworkDescription}{Environment.NewLine}" +
-        $"ОС: {RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.OSArchitecture}){Environment.NewLine}" +
+        $"ОС: {FormatOsDescription(Environment.OSVersion.Version, RuntimeInformation.OSArchitecture, RuntimeInformation.OSDescription)}{Environment.NewLine}" +
         $"Тема: {AppTheme.Current.DisplayName} ({AppTheme.Current.Id}){Environment.NewLine}" +
         $"EXE: {AboutExecutablePath.Text}{Environment.NewLine}" +
         $"Данные: {AppPaths.DataDirectory}";
