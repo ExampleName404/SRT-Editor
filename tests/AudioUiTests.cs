@@ -114,10 +114,12 @@ internal static class AudioUiTests
         var editorTab = (TabItem)settings.FindName("EditorTab");
         var filesTab = (TabItem)settings.FindName("FilesTab");
         var interfaceTab = (TabItem)settings.FindName("InterfaceTab");
-        Check.True(settingsTabs.Items.Count == 3 &&
+        var aboutTab = (TabItem)settings.FindName("AboutTab");
+        Check.True(settingsTabs.Items.Count == 4 &&
                    settingsTabs.SelectedItem == editorTab &&
-                   editorTab.Cursor is null && filesTab.Cursor is null && interfaceTab.Cursor is null,
-            "Settings window organizes preferences into 3 tabs without setting Cursor=Hand on TabItem roots.");
+                   editorTab.Cursor is null && filesTab.Cursor is null &&
+                   interfaceTab.Cursor is null && aboutTab.Cursor is null,
+            "Settings window organizes preferences into 4 tabs without setting Cursor=Hand on TabItem roots.");
 
         var settingsContent = (FrameworkElement)settings.Content;
         settingsTabs.SelectedItem = interfaceTab;
@@ -137,6 +139,36 @@ internal static class AudioUiTests
         var cacheFolder = (TextBox)settings.FindName("CacheFolder");
         Check.True(QueryCursor(cacheFolder) is null,
             "Non-interactive areas inside Settings FilesTab keep the default arrow cursor.");
+
+        settingsTabs.SelectedItem = aboutTab;
+        settingsContent.Measure(new Size(820, 760));
+        settingsContent.Arrange(new Rect(0, 0, 820, 760));
+        settingsContent.UpdateLayout();
+        var aboutExePath = (TextBox)settings.FindName("AboutExecutablePath");
+        var aboutBadge = (TextBlock)settings.FindName("AboutVersionBadge");
+        var aboutRuntime = (TextBlock)settings.FindName("AboutRuntimeValue");
+        var aboutOs = (TextBlock)settings.FindName("AboutOsValue");
+        var aboutTheme = (TextBlock)settings.FindName("AboutThemeValue");
+        var aboutShortcuts = (ItemsControl)settings.FindName("AboutShortcutsList");
+        var aboutLicenses = (TextBox)settings.FindName("AboutLicensesText");
+        string diagnostics = settings.BuildDiagnosticsSummaryCore();
+        Check.True(QueryCursor(aboutExePath) is null &&
+                   !string.IsNullOrWhiteSpace(aboutBadge.Text) &&
+                   !string.IsNullOrWhiteSpace(aboutRuntime.Text) &&
+                   !string.IsNullOrWhiteSpace(aboutOs.Text) &&
+                   aboutTheme.Text == AppTheme.Current.DisplayName &&
+                   aboutShortcuts.Items.Count >= 6 &&
+                   diagnostics.Contains("SRT Editor", StringComparison.Ordinal) &&
+                   diagnostics.Contains(".NET", StringComparison.Ordinal) &&
+                   diagnostics.Contains(AppPaths.DataDirectory, StringComparison.Ordinal),
+            "About tab populates version, runtime, shortcuts, diagnostics summary, and preserves default arrow cursor.");
+        Check.True(settings.ToggleLicensesCore() &&
+                   aboutLicenses.Visibility == Visibility.Visible &&
+                   aboutLicenses.Text.Contains("NAudio", StringComparison.Ordinal) &&
+                   aboutLicenses.Text.Contains("Whisper.net", StringComparison.Ordinal) &&
+                   !settings.ToggleLicensesCore() &&
+                   aboutLicenses.Visibility == Visibility.Collapsed,
+            "About tab lazily loads embedded ThirdPartyNotices.txt and toggles visibility cleanly.");
 
         settingsTabs.SelectedItem = editorTab;
         settingsContent.Measure(new Size(820, 760));

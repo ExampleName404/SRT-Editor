@@ -322,6 +322,154 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
+
+            <TabItem x:Name="AboutTab" Header="О программе">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
+                    <StackPanel Margin="0,0,4,0">
+                        <!-- Header & Quick Links -->
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,10">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Left" Width="56" Height="56" CornerRadius="14"
+                                            Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}"
+                                            BorderThickness="1" Padding="4" Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <Image Source="Assets/SrtEditor.ico" Width="46" Height="46"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <DockPanel>
+                                            <TextBlock Text="SRT Editor" FontFamily="{StaticResource DisplayFont}"
+                                                       FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock x:Name="AboutVersionBadge" FontFamily="{StaticResource MonoFont}"
+                                                       FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentHover}"
+                                                       Margin="10,2,0,0" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <TextBlock Text="Настольный редактор субтитров .srt с аудиоволной, пословной синхронизацией Whisper, текстом озвучки и историей версий."
+                                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <TextBlock Text="Автор: @dever" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <WrapPanel Margin="0,12,0,0">
+                                    <Button x:Name="AboutGitHubRepoButton" Content="Репозиторий GitHub"
+                                            Click="OpenGitHubRepo_Click" Style="{StaticResource PrimaryButton}"
+                                            Margin="0,0,8,4"
+                                            ToolTip="Открыть страницу проекта SRT Editor на GitHub" />
+                                    <Button x:Name="AboutAuthorProfileButton" Content="Профиль @dever"
+                                            Click="OpenAuthorProfile_Click" Margin="0,0,8,4"
+                                            ToolTip="Открыть профиль автора на GitHub" />
+                                    <Button x:Name="CopyDiagnosticsButton" Content="Скопировать сведения"
+                                            Click="CopyDiagnostics_Click" Margin="0,0,0,4"
+                                            ToolTip="Скопировать версию приложения, параметры среды и пути в буфер обмена" />
+                                </WrapPanel>
+                                <TextBlock x:Name="AboutStatusText" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="2,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Environment & Paths -->
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Окружение и сборка" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="136" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Версия:" Style="{StaticResource Caption}" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="AboutVersionValue" Grid.Row="0" Grid.Column="1" FontFamily="{StaticResource MonoFont}"
+                                               FontSize="12.5" Foreground="{DynamicResource Ink}" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Среда .NET:" Style="{StaticResource Caption}" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="AboutRuntimeValue" Grid.Row="1" Grid.Column="1" FontFamily="{StaticResource MonoFont}"
+                                               FontSize="12.5" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Система:" Style="{StaticResource Caption}" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="AboutOsValue" Grid.Row="2" Grid.Column="1" FontSize="12.5"
+                                               Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Текущая тема:" Style="{StaticResource Caption}" />
+                                    <TextBlock x:Name="AboutThemeValue" Grid.Row="3" Grid.Column="1" FontSize="12.5"
+                                               Foreground="{DynamicResource Ink}" TextWrapping="Wrap" />
+                                </Grid>
+
+                                <TextBlock Text="Исполняемый файл" Style="{StaticResource Caption}" Margin="2,10,0,4" />
+                                <TextBox x:Name="AboutExecutablePath" IsReadOnly="True" TextWrapping="Wrap"
+                                         FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                         AutomationProperties.Name="Путь к исполняемому файлу" />
+
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button x:Name="OpenAppFolderButton" Content="Открыть папку с EXE"
+                                            Click="OpenAppFolder_Click" Margin="0,0,8,4"
+                                            ToolTip="Открыть каталог с исполняемым файлом в Проводнике" />
+                                    <Button x:Name="OpenCrashLogButton" Content="Открыть crash.log"
+                                            Click="OpenCrashLog_Click" Margin="0,0,0,4"
+                                            ToolTip="Открыть локальный журнал сбоев, если он создан" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Keyboard Shortcuts -->
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="Основные горячие клавиши" Style="{StaticResource SectionTitle}" Margin="0,0,0,10" />
+                                <ItemsControl x:Name="AboutShortcutsList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="156" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                        Background="{DynamicResource Card}" BorderBrush="{DynamicResource Line}"
+                                                        BorderThickness="1" CornerRadius="6" Padding="7,2">
+                                                    <TextBlock Text="{Binding Keys}" FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="11.5" Foreground="{DynamicResource Ink}" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Description}" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Ink}" FontSize="12.5" TextWrapping="Wrap"
+                                                           Margin="8,0,0,0" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Third-party Notices & Licenses -->
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="18" Padding="16,14">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="ToggleLicensesButton" DockPanel.Dock="Right" Content="Показать лицензии"
+                                            Click="ToggleLicenses_Click" Margin="10,0,0,0" VerticalAlignment="Center"
+                                            ToolTip="Показать или скрыть уведомления о лицензиях открытых библиотек" />
+                                    <TextBlock Text="Сторонние компоненты и лицензии" Style="{StaticResource SectionTitle}"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Использует NAudio (WASAPI, Vorbis), NVorbis, Concentus (Ogg/Opus), Whisper.net (whisper.cpp / ggml) и модели OpenAI Whisper."
+                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                <TextBox x:Name="AboutLicensesText" IsReadOnly="True" TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto" MaxHeight="200"
+                                         FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                         Visibility="Collapsed" Margin="0,10,0,0"
+                                         AutomationProperties.Name="Тексты лицензий сторонних компонентов" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
 
         <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,14,0,0"

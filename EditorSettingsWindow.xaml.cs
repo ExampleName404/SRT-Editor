@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -13,6 +15,23 @@ namespace SrtEditor;
 
 public partial class EditorSettingsWindow : Window
 {
+    private const string GitHubProfileUrl = "https://github.com/ExampleName404";
+    private const string GitHubRepoUrl = "https://github.com/ExampleName404/SRT-Editor";
+
+    private sealed record ShortcutRow(string Keys, string Description);
+
+    private static readonly IReadOnlyList<ShortcutRow> ShortcutRows = Array.AsReadOnly(
+    [
+        new ShortcutRow("Ctrl+N / Ctrl+O", "Создать новый или открыть файл .srt"),
+        new ShortcutRow("Ctrl+S / Ctrl+Shift+S", "Сохранить текущий или как новый файл"),
+        new ShortcutRow("Ctrl+Z", "Отменить последнее действие в редакторе"),
+        new ShortcutRow("Ctrl+Enter", "Добавить новый блок субтитров после выбранного"),
+        new ShortcutRow("M / Ctrl+M", "Поставить старт по аудио (или границу --- в озвучке)"),
+        new ShortcutRow("Пробел", "Запустить аудио или поставить паузу (вне полей ввода)"),
+        new ShortcutRow("Shift + колесо", "Горизонтальная прокрутка увеличенной звуковой волны"),
+        new ShortcutRow("Shift + курсор", "Показать всплывающую подсказку элемента")
+    ]);
+
     private readonly EditorViewModel editor;
     private readonly DispatcherTimer glassSaveTimer;
     private CancellationTokenSource? modelOperation;
@@ -21,6 +40,7 @@ public partial class EditorSettingsWindow : Window
     private bool suppressCustomControls;
     private bool suppressGlassSlider;
     private bool glassTransparencyDirty;
+    private string appVersion = "";
 
     internal bool SettingsWereReset => settingsWereReset;
 
@@ -78,9 +98,11 @@ public partial class EditorSettingsWindow : Window
         RefreshModelRows();
         RefreshStorageSummary();
         var assembly = typeof(App).Assembly;
-        string? version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            ?? assembly.GetName().Version?.ToString(3);
-        ReleaseVersion.Text = $"Версия {version}";
+        appVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? assembly.GetName().Version?.ToString(3)
+            ?? "1.1";
+        ReleaseVersion.Text = $"Версия {appVersion}";
+        PopulateAboutTab();
     }
 
     private void SettingsTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -461,6 +483,8 @@ public partial class EditorSettingsWindow : Window
         {
             ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
         }
+
+        AboutThemeValue.Text = AppTheme.Current.DisplayName;
     }
 
     private static AppThemeInfo? FindThemeInCatalog(string id) =>
@@ -816,15 +840,123 @@ public partial class EditorSettingsWindow : Window
     private void GitHub_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
         e.Handled = true;
+        OpenExternalUrl(e.Uri.AbsoluteUri, "GitHub");
+    }
+
+    private void PopulateAboutTab()
+    {
+        AboutVersionBadge.Text = $"v{appVersion}";
+        AboutVersionValue.Text = $"{appVersion} ({RuntimeInformation.ProcessArchitecture})";
+        AboutRuntimeValue.Text = RuntimeInformation.FrameworkDescription;
+        AboutOsValue.Text = $"{RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.OSArchitecture})";
+        AboutThemeValue.Text = AppTheme.Current.DisplayName;
+        AboutExecutablePath.Text = Environment.ProcessPath ?? AppContext.BaseDirectory;
+        AboutShortcutsList.ItemsSource = ShortcutRows;
+    }
+
+    private void OpenGitHubRepo_Click(object sender, RoutedEventArgs e) =>
+        OpenExternalUrl(GitHubRepoUrl, "GitHub");
+
+    private void OpenAuthorProfile_Click(object sender, RoutedEventArgs e) =>
+        OpenExternalUrl(GitHubProfileUrl, "GitHub");
+
+    private void OpenExternalUrl(string url, string title)
+    {
         try
         {
-            using var browser = Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            using var browser = Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch (Win32Exception exception)
         {
-            MessageBox.Show(this, $"Не удалось открыть ссылку.\n\n{exception.Message}", "GitHub",
+            MessageBox.Show(this, $"Не удалось открыть ссылку.\n\n{exception.Message}", title,
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void CopyDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(BuildDiagnosticsSummaryCore());
+            SetAboutStatus("Системные сведения скопированы в буфер обмена.");
+        }
+        catch (ExternalException exception)
+        {
+            SetAboutStatus($"Не удалось скопировать в буфер обмена. {exception.Message}");
+        }
+    }
+
+    internal string BuildDiagnosticsSummaryCore() =>
+        $"SRT Editor v{appVersion} ({RuntimeInformation.ProcessArchitecture}){Environment.NewLine}" +
+        $".NET: {RuntimeInformation.FrameworkDescription}{Environment.NewLine}" +
+        $"ОС: {RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.OSArchitecture}){Environment.NewLine}" +
+        $"Тема: {AppTheme.Current.DisplayName} ({AppTheme.Current.Id}){Environment.NewLine}" +
+        $"EXE: {AboutExecutablePath.Text}{Environment.NewLine}" +
+        $"Данные: {AppPaths.DataDirectory}";
+
+    private void OpenAppFolder_Click(object sender, RoutedEventArgs e)
+    {
+        string? folder = Path.GetDirectoryName(AboutExecutablePath.Text);
+        string target = !string.IsNullOrEmpty(folder) ? folder : AppContext.BaseDirectory;
+        if (TryOpenFolderInExplorer(target, "папку программы", out string? error))
+            SetAboutStatus(error);
+    }
+
+    private void OpenCrashLog_Click(object sender, RoutedEventArgs e)
+    {
+        string logPath = AppPaths.CrashLogPath;
+        if (!File.Exists(logPath))
+        {
+            SetAboutStatus("Журнал сбоев пуст — ошибок не зафиксировано.");
+            return;
+        }
+
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(logPath) { UseShellExecute = true });
+            SetAboutStatus("");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            SetAboutStatus($"Не удалось открыть журнал сбоев. {exception.Message}");
+        }
+    }
+
+    private void ToggleLicenses_Click(object sender, RoutedEventArgs e) => ToggleLicensesCore();
+
+    internal bool ToggleLicensesCore()
+    {
+        bool expand = AboutLicensesText.Visibility != Visibility.Visible;
+        if (expand && string.IsNullOrEmpty(AboutLicensesText.Text))
+            AboutLicensesText.Text = LoadThirdPartyNotices();
+
+        AboutLicensesText.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
+        ToggleLicensesButton.Content = expand ? "Скрыть лицензии" : "Показать лицензии";
+        return expand;
+    }
+
+    private void SetAboutStatus(string message)
+    {
+        AboutStatusText.Text = message;
+        AboutStatusText.Visibility = string.IsNullOrWhiteSpace(message)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private static string LoadThirdPartyNotices()
+    {
+        var assembly = typeof(App).Assembly;
+        string? resourceName = assembly.GetManifestResourceNames()
+            .FirstOrDefault(name => name.EndsWith("ThirdPartyNotices.txt", StringComparison.OrdinalIgnoreCase));
+        if (resourceName is null)
+            return "Уведомления о лицензиях не найдены в ресурсах сборки.";
+
+        using var stream = assembly.GetManifestResourceStream(resourceName);
+        if (stream is null)
+            return "Не удалось прочитать уведомления о лицензиях.";
+
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 
     private void Clear_Click(object sender, RoutedEventArgs e)
