@@ -341,8 +341,8 @@
                                                 <RotateTransform x:Name="AboutLogoRotate" Angle="0" />
                                             </TransformGroup>
                                         </Border.RenderTransform>
-                                        <Image Source="Assets/SrtEditor.ico" Width="46" Height="46"
-                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Image x:Name="AboutLogoImage" Width="46" Height="46"
+                                               SnapsToDevicePixels="True" RenderOptions.BitmapScalingMode="Fant" />
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                         <DockPanel>

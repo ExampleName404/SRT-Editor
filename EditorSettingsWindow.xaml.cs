@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Threading;
 
@@ -874,6 +875,7 @@ public partial class EditorSettingsWindow : Window
 
     private void PopulateAboutTab()
     {
+        AboutLogoImage.Source = LoadHighResAppIcon();
         AboutVersionBadge.Text = $"v{appVersion}";
         AboutVersionValue.Text = $"{appVersion} ({RuntimeInformation.ProcessArchitecture})";
         AboutRuntimeValue.Text = RuntimeInformation.FrameworkDescription;
@@ -884,6 +886,40 @@ public partial class EditorSettingsWindow : Window
         AboutThemeValue.Text = AppTheme.Current.DisplayName;
         AboutExecutablePath.Text = Environment.ProcessPath ?? AppContext.BaseDirectory;
         AboutShortcutsList.ItemsSource = ShortcutRows;
+    }
+
+    private static BitmapSource? LoadHighResAppIcon()
+    {
+        try
+        {
+            var uri = new Uri("pack://application:,,,/SrtEditor;component/Assets/SrtEditor.ico", UriKind.Absolute);
+            if (Application.GetResourceStream(uri)?.Stream is not { } stream)
+                return null;
+
+            using (stream)
+            {
+                var decoder = new IconBitmapDecoder(
+                    stream,
+                    BitmapCreateOptions.PreservePixelFormat,
+                    BitmapCacheOption.OnLoad);
+
+                var bestFrame = decoder.Frames
+                    .OrderByDescending(frame => frame.PixelWidth)
+                    .FirstOrDefault();
+
+                if (bestFrame is null)
+                    return null;
+
+                if (bestFrame.CanFreeze && !bestFrame.IsFrozen)
+                    bestFrame.Freeze();
+
+                return bestFrame;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     internal static string FormatOsDescription(Version osVersion, Architecture arch, string fallbackDescription)

@@ -146,6 +146,7 @@ internal static class AudioUiTests
         settingsContent.Arrange(new Rect(0, 0, 820, 760));
         settingsContent.UpdateLayout();
         var aboutExePath = (TextBox)settings.FindName("AboutExecutablePath");
+        var aboutLogo = (Image)settings.FindName("AboutLogoImage");
         var aboutBadge = (TextBlock)settings.FindName("AboutVersionBadge");
         var aboutRuntime = (TextBlock)settings.FindName("AboutRuntimeValue");
         var aboutOs = (TextBlock)settings.FindName("AboutOsValue");
@@ -154,6 +155,10 @@ internal static class AudioUiTests
         var aboutLicenses = (TextBox)settings.FindName("AboutLicensesText");
         string diagnostics = settings.BuildDiagnosticsSummaryCore();
         Check.True(QueryCursor(aboutExePath) is null &&
+                   aboutLogo.Source is BitmapSource logoBitmap &&
+                   logoBitmap.PixelWidth >= 128 &&
+                   logoBitmap.PixelHeight >= 128 &&
+                   logoBitmap.IsFrozen &&
                    !string.IsNullOrWhiteSpace(aboutBadge.Text) &&
                    !string.IsNullOrWhiteSpace(aboutRuntime.Text) &&
                    !string.IsNullOrWhiteSpace(aboutOs.Text) &&
