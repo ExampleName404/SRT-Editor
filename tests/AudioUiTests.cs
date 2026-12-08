@@ -245,30 +245,59 @@ internal static class AudioUiTests
             "Spinning the About logo past critical speed detaches it from its mount for desktop flight.");
 
         var session = new FlyingLogoSession();
+        session.BonkMidAir();
+        int queuedBonks = session.TakePendingBonks();
         session.AbortAndClose();
         session.AbortAndClose();
-        Check.True(session.IsAborted,
-            "FlyingLogoSession safely aborts before window attachment.");
+        session.BonkMidAir();
+        int postAbortBonks = session.TakePendingBonks();
+        Check.True(queuedBonks == 1 && session.IsAborted && postAbortBonks == 0,
+            "FlyingLogoSession queues mid-air bonks atomically and ignores bonks after abort.");
+
+        var sprite = FlyingLogoWindow.RenderBadgeSprite((BitmapSource)aboutLogo.Source, FlyingLogoPalette.Default, 1.5);
+        bool spriteHasInk = false;
+        for (int i = 3; i < sprite.Pixels.Length; i += 4)
+        {
+            if (sprite.Pixels[i] > 0)
+            {
+                spriteHasInk = true;
+                break;
+            }
+        }
+        Check.True(sprite.Width > 0 && sprite.Height > 0 &&
+                   sprite.Pixels.Length == sprite.Width * sprite.Height * 4 && spriteHasInk,
+            "FlyingLogoWindow.RenderBadgeSprite rasterizes a non-empty premultiplied badge sprite.");
 
         var workArea = new Rect(0, 0, 1280, 720);
         var homeOrigin = new Point(400, 300);
-        var flying = new FlyingLogoWindow((BitmapSource)aboutLogo.Source, homeOrigin, 45, 2250, workArea, () => homeOrigin, FlyingLogoPalette.Default);
-        try
+        var flying = new FlyingLogoWindow(sprite, homeOrigin, 45, 2250, workArea, 1.5, 1.5, () => homeOrigin, FlyingLogoPalette.Default);
+        byte[] frameBuffer = new byte[192 * 192 * 4];
+        flying.RenderFrameCore(frameBuffer, 192, 192);
+        bool frameHasAlpha = false;
+        for (int i = 3; i < frameBuffer.Length; i += 4)
         {
-            Check.True(!session.Attach(flying.Dispatcher, flying),
-                "Aborted FlyingLogoSession rejects late attachment.");
-
-            bool flyingActive = true;
-            for (int tick = 0; tick < 220 && flyingActive; tick++)
-                flyingActive = flying.StepPhysicsCore(0.04, workArea, () => homeOrigin);
-
-            Check.True(!flyingActive && flying.BounceCount >= 8,
-                "FlyingLogoWindow flies at high speed, bounces multiple times across screen bounds, and returns home.");
+            if (frameBuffer[i] > 0)
+            {
+                frameHasAlpha = true;
+                break;
+            }
         }
-        finally
+        Check.True(frameHasAlpha, "FlyingLogoWindow.RenderFrameCore composites visible rotated pixels.");
+
+        bool flyingActive = true;
+        bool renderedBounceFrame = false;
+        for (int tick = 0; tick < 1600 && flyingActive; tick++)
         {
-            flying.Close();
+            flyingActive = flying.StepPhysicsCore(1.0 / 180.0, workArea, () => homeOrigin);
+            if (!renderedBounceFrame && flying.BounceCount > 0)
+            {
+                flying.RenderFrameCore(frameBuffer, 192, 192);
+                renderedBounceFrame = true;
+            }
         }
+
+        Check.True(!flyingActive && flying.BounceCount >= 8 && renderedBounceFrame,
+            "FlyingLogoWindow steps smoothly at 180 Hz, renders bounces/sparks, and returns home.");
 
         settingsTabs.SelectedItem = editorTab;
         settingsContent.Measure(new Size(820, 760));

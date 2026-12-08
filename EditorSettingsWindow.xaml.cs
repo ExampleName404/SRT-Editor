@@ -1223,13 +1223,23 @@ public partial class EditorSettingsWindow : Window
             cachedLogoHomeOrigin = initialOrigin;
 
         Rect monitorArea = GetCurrentMonitorWorkArea(initialOrigin);
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        double dpiScaleX = dpi.DpiScaleX > 0 && double.IsFinite(dpi.DpiScaleX) ? dpi.DpiScaleX : 1.0;
+        double dpiScaleY = dpi.DpiScaleY > 0 && double.IsFinite(dpi.DpiScaleY) ? dpi.DpiScaleY : 1.0;
         FlyingLogoPalette palette = CaptureFlyingLogoPalette();
-        activeFlyingLogo = FlyingLogoWindow.LaunchDetached(
+        FlyingLogoSprite sprite = FlyingLogoWindow.RenderBadgeSprite(
             CaptureFrozenLogoIcon(AboutLogoImage.Source),
+            palette,
+            Math.Max(dpiScaleX, dpiScaleY));
+
+        activeFlyingLogo = FlyingLogoWindow.LaunchDetached(
+            sprite,
             initialOrigin,
             logoAngle % 360.0,
             launchSpeed,
             monitorArea,
+            dpiScaleX,
+            dpiScaleY,
             palette,
             ReadCachedLogoHomeOrigin,
             (completedSession, bounces) =>
