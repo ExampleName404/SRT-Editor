@@ -74,7 +74,9 @@ public partial class EditorSettingsWindow : Window
     private bool logoSpinHooked;
     private long logoLastTickTimestamp;
     private bool logoDetached;
-    private FlyingLogoWindow? activeFlyingLogo;
+    private readonly object logoHomeGate = new();
+    private Point? cachedLogoHomeOrigin;
+    private FlyingLogoSession? activeFlyingLogo;
     private string easterEggFullText = "";
     private int easterEggTypedLength;
 
@@ -141,12 +143,32 @@ public partial class EditorSettingsWindow : Window
             ?? "1.1";
         ReleaseVersion.Text = $"Версия {appVersion}";
         PopulateAboutTab();
+        LocationChanged += (_, _) =>
+        {
+            if (logoDetached)
+                UpdateCachedLogoHomeOrigin();
+        };
+        SizeChanged += (_, _) =>
+        {
+            if (logoDetached)
+                UpdateCachedLogoHomeOrigin();
+        };
     }
 
     private void SettingsTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (e.Source != SettingsTabs)
             return;
+
+        if (logoDetached)
+        {
+            UpdateCachedLogoHomeOrigin();
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (logoDetached)
+                    UpdateCachedLogoHomeOrigin();
+            });
+        }
 
         if (IsLoaded && IsVisible && SettingsTabs.SelectedContent is UIElement activeContent)
             LiquidGlassWindow.AnimateReveal(activeContent, offsetY: 8, durationMs: 180, startOpacity: 0.45);
@@ -1196,25 +1218,34 @@ public partial class EditorSettingsWindow : Window
         }
 
         AbortActiveFlyingLogo();
+        logoDetached = true;
+        lock (logoHomeGate)
+            cachedLogoHomeOrigin = initialOrigin;
 
         Rect monitorArea = GetCurrentMonitorWorkArea(initialOrigin);
-        var overlay = new FlyingLogoWindow(
-            AboutLogoImage.Source as BitmapSource,
+        FlyingLogoPalette palette = CaptureFlyingLogoPalette();
+        activeFlyingLogo = FlyingLogoWindow.LaunchDetached(
+            CaptureFrozenLogoIcon(AboutLogoImage.Source),
             initialOrigin,
             logoAngle % 360.0,
             launchSpeed,
             monitorArea,
-            () => TryGetLogoScreenOrigin(out Point home) ? home : null);
-        overlay.FlightCompleted += bounces => OnFlyingLogoCompleted(overlay, bounces);
-        activeFlyingLogo = overlay;
-        overlay.StartFlight();
+            palette,
+            ReadCachedLogoHomeOrigin,
+            (completedSession, bounces) =>
+            {
+                if (!Dispatcher.HasShutdownStarted)
+                    _ = Dispatcher.BeginInvoke(() => OnFlyingLogoCompleted(completedSession, bounces));
+            });
     }
 
-    private void OnFlyingLogoCompleted(FlyingLogoWindow overlay, int bounces)
+    private void OnFlyingLogoCompleted(FlyingLogoSession session, int bounces)
     {
-        if (activeFlyingLogo == overlay)
-            activeFlyingLogo = null;
+        if (activeFlyingLogo != session)
+            return;
 
+        activeFlyingLogo = null;
+        ClearCachedLogoHomeOrigin();
         logoDetached = false;
         logoAngle = 0.0;
         AboutLogoImage.Opacity = 1.0;
@@ -1236,12 +1267,67 @@ public partial class EditorSettingsWindow : Window
 
     private void AbortActiveFlyingLogo()
     {
-        if (activeFlyingLogo is not { } overlay)
+        ClearCachedLogoHomeOrigin();
+        if (activeFlyingLogo is not { } session)
             return;
 
         activeFlyingLogo = null;
         logoDetached = false;
-        overlay.AbortAndClose();
+        session.AbortAndClose();
+    }
+
+    private void UpdateCachedLogoHomeOrigin()
+    {
+        Point? origin = TryGetLogoScreenOrigin(out Point resolved) ? resolved : null;
+        lock (logoHomeGate)
+            cachedLogoHomeOrigin = origin;
+    }
+
+    private void ClearCachedLogoHomeOrigin()
+    {
+        lock (logoHomeGate)
+            cachedLogoHomeOrigin = null;
+    }
+
+    private Point? ReadCachedLogoHomeOrigin()
+    {
+        lock (logoHomeGate)
+            return cachedLogoHomeOrigin;
+    }
+
+    private FlyingLogoPalette CaptureFlyingLogoPalette()
+    {
+        var fallback = FlyingLogoPalette.Default;
+        return new FlyingLogoPalette(
+            TryGetResourceColor("Card", fallback.Card),
+            TryGetResourceColor("Accent", fallback.Accent),
+            TryGetResourceColor("AccentHover", fallback.AccentHover),
+            TryGetResourceColor("Warning", fallback.Warning),
+            TryGetResourceColor("Success", fallback.Success));
+    }
+
+    private Color TryGetResourceColor(string key, Color fallback)
+    {
+        return TryFindResource(key) switch
+        {
+            SolidColorBrush solid => solid.Color,
+            GradientBrush gradient when gradient.GradientStops.Count > 0 => gradient.GradientStops[0].Color,
+            Color color => color,
+            _ => fallback
+        };
+    }
+
+    private static BitmapSource? CaptureFrozenLogoIcon(ImageSource? source)
+    {
+        if (source is not BitmapSource bitmap)
+            return null;
+
+        if (bitmap.IsFrozen)
+            return bitmap;
+
+        return bitmap.CanFreeze && bitmap.GetAsFrozen() is BitmapSource frozen
+            ? frozen
+            : null;
     }
 
     private bool TryGetLogoScreenOrigin(out Point dipOrigin)

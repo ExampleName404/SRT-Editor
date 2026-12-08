@@ -7,8 +7,107 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace SrtEditor;
+
+internal readonly record struct FlyingLogoPalette(
+    Color Card,
+    Color Accent,
+    Color AccentHover,
+    Color Warning,
+    Color Success)
+{
+    public static FlyingLogoPalette Default { get; } = new(
+        Color.FromRgb(28, 34, 48),
+        Colors.DeepSkyBlue,
+        Colors.LightSkyBlue,
+        Colors.Gold,
+        Colors.LightGreen);
+}
+
+internal sealed class FlyingLogoSession
+{
+    private readonly object gate = new();
+    private Dispatcher? dispatcher;
+    private FlyingLogoWindow? window;
+    private bool aborted;
+
+    internal bool IsAborted
+    {
+        get
+        {
+            lock (gate)
+                return aborted;
+        }
+    }
+
+    internal bool Attach(Dispatcher windowDispatcher, FlyingLogoWindow flyingWindow)
+    {
+        lock (gate)
+        {
+            if (aborted)
+                return false;
+
+            dispatcher = windowDispatcher;
+            window = flyingWindow;
+            return true;
+        }
+    }
+
+    public void BonkMidAir()
+    {
+        Dispatcher? targetDispatcher;
+        FlyingLogoWindow? targetWindow;
+        lock (gate)
+        {
+            if (aborted || dispatcher is null || window is null)
+                return;
+
+            targetDispatcher = dispatcher;
+            targetWindow = window;
+        }
+
+        if (targetDispatcher.HasShutdownStarted || targetDispatcher.HasShutdownFinished)
+            return;
+
+        _ = targetDispatcher.BeginInvoke(() => targetWindow.BonkMidAir());
+    }
+
+    public void AbortAndClose()
+    {
+        Dispatcher? targetDispatcher;
+        FlyingLogoWindow? targetWindow;
+        lock (gate)
+        {
+            if (aborted)
+                return;
+
+            aborted = true;
+            targetDispatcher = dispatcher;
+            targetWindow = window;
+            dispatcher = null;
+            window = null;
+        }
+
+        if (targetDispatcher is null || targetWindow is null ||
+            targetDispatcher.HasShutdownStarted || targetDispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        _ = targetDispatcher.BeginInvoke(() => targetWindow.AbortAndClose());
+    }
+
+    internal void Clear()
+    {
+        lock (gate)
+        {
+            dispatcher = null;
+            window = null;
+        }
+    }
+}
 
 internal sealed class FlyingLogoWindow : Window
 {
@@ -17,14 +116,17 @@ internal sealed class FlyingLogoWindow : Window
     internal const double BadgeInset = (WindowSize - BadgeSize) / 2.0;
     internal const double FreeFlightDurationSeconds = 5.6;
 
-    private const double ReturnDurationSeconds = 0.95;
+    private const double ReturnDurationSeconds = 0.65;
     private const double MaxFlightDurationSeconds = 9.5;
-    private const double MinSpeedPxPerSec = 760.0;
-    private const double MaxSpeedPxPerSec = 1480.0;
+    private const double MinSpeedPxPerSec = 2100.0;
+    private const double MaxSpeedPxPerSec = 3800.0;
 
     private const int GwlExStyle = -20;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
 
     private static readonly IEasingFunction BounceEase = CreateEase();
 
@@ -32,9 +134,17 @@ internal sealed class FlyingLogoWindow : Window
     private readonly Border badgeBorder;
     private readonly ScaleTransform badgeScale;
     private readonly RotateTransform badgeRotate;
+    private readonly Brush badgeBackgroundBrush;
+    private readonly Brush badgeBorderBrush;
+    private readonly Brush[] sparkPalette;
+    private readonly DispatcherTimer frameTimer;
     private readonly Func<Point?>? resolveHomeOrigin;
     private readonly Rect workArea;
 
+    private IntPtr cachedHwnd;
+    private double cachedDpiScaleX = 1.0;
+    private double cachedDpiScaleY = 1.0;
+    private bool ownsThreadDispatcher;
     private double posX;
     private double posY;
     private double velX;
@@ -50,12 +160,73 @@ internal sealed class FlyingLogoWindow : Window
     private double returnTargetAngle;
     private long lastTickTimestamp;
     private bool returning;
-    private bool renderingHooked;
+    private bool timerRunning;
     private bool finishedOrAborted;
 
     public int BounceCount { get; private set; }
 
     public event Action<int>? FlightCompleted;
+
+    internal static FlyingLogoSession LaunchDetached(
+        BitmapSource? iconSource,
+        Point initialBadgeOrigin,
+        double initialAngle,
+        double initialAngularVelocity,
+        Rect monitorWorkArea,
+        FlyingLogoPalette palette,
+        Func<Point?>? resolveHomeOrigin,
+        Action<FlyingLogoSession, int>? onCompleted)
+    {
+        var session = new FlyingLogoSession();
+        BitmapSource? safeIcon = iconSource is { IsFrozen: true } ? iconSource : null;
+        var thread = new Thread(() =>
+        {
+            Dispatcher threadDispatcher = Dispatcher.CurrentDispatcher;
+            try
+            {
+                if (session.IsAborted)
+                    return;
+
+                var overlay = new FlyingLogoWindow(
+                    safeIcon,
+                    initialBadgeOrigin,
+                    initialAngle,
+                    initialAngularVelocity,
+                    monitorWorkArea,
+                    resolveHomeOrigin,
+                    palette)
+                {
+                    ownsThreadDispatcher = true
+                };
+
+                overlay.FlightCompleted += bounces =>
+                {
+                    session.Clear();
+                    onCompleted?.Invoke(session, bounces);
+                };
+
+                if (!session.Attach(threadDispatcher, overlay))
+                {
+                    overlay.AbortAndClose();
+                    return;
+                }
+
+                overlay.StartFlight();
+                Dispatcher.Run();
+            }
+            finally
+            {
+                session.Clear();
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "SrtEditor.FlyingLogo"
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return session;
+    }
 
     internal FlyingLogoWindow(
         BitmapSource? iconSource,
@@ -63,12 +234,24 @@ internal sealed class FlyingLogoWindow : Window
         double initialAngle,
         double initialAngularVelocity,
         Rect monitorWorkArea,
-        Func<Point?>? resolveHomeOrigin = null)
+        Func<Point?>? resolveHomeOrigin = null,
+        FlyingLogoPalette? palette = null)
     {
         this.resolveHomeOrigin = resolveHomeOrigin;
         workArea = monitorWorkArea.Width > BadgeSize && monitorWorkArea.Height > BadgeSize
             ? monitorWorkArea
             : SystemParameters.WorkArea;
+
+        FlyingLogoPalette resolvedPalette = palette ?? FlyingLogoPalette.Default;
+        badgeBackgroundBrush = CreateFrozenBrush(resolvedPalette.Card);
+        badgeBorderBrush = CreateFrozenBrush(resolvedPalette.Accent);
+        sparkPalette =
+        [
+            badgeBorderBrush,
+            CreateFrozenBrush(resolvedPalette.AccentHover),
+            CreateFrozenBrush(resolvedPalette.Warning),
+            CreateFrozenBrush(resolvedPalette.Success)
+        ];
 
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -86,14 +269,15 @@ internal sealed class FlyingLogoWindow : Window
         Top = posY;
 
         currentAngle = initialAngle;
-        spinVelocity = Math.Max(Math.Abs(initialAngularVelocity), 1650.0);
+        spinVelocity = Math.Max(Math.Abs(initialAngularVelocity) * 1.15, 2600.0);
 
-        // Launch slightly biased away from the badge's current side of the screen so it travels across the desktop cleanly.
+        // Launch at high speed scaled by spin energy so desktop flight matches the furious spin.
         var random = Random.Shared;
         double dirX = initialBadgeOrigin.X > workArea.Left + workArea.Width * 0.55 ? -1.0 : 1.0;
         double dirY = initialBadgeOrigin.Y > workArea.Top + workArea.Height * 0.45 ? -1.0 : 0.85;
-        velX = dirX * random.Next(840, 1080);
-        velY = dirY * random.Next(680, 940);
+        double spinScale = Math.Clamp(Math.Abs(initialAngularVelocity) / 2200.0, 1.0, 1.45);
+        velX = dirX * random.Next(1750, 2200) * spinScale;
+        velY = dirY * random.Next(1450, 1900) * spinScale;
         ClampSpeed();
 
         sparkleCanvas = new Canvas
@@ -110,7 +294,7 @@ internal sealed class FlyingLogoWindow : Window
 
         var logoImage = new Image
         {
-            Source = iconSource,
+            Source = iconSource is { IsFrozen: true } ? iconSource : null,
             Width = 46,
             Height = 46,
             SnapsToDevicePixels = true
@@ -128,11 +312,11 @@ internal sealed class FlyingLogoWindow : Window
             Cursor = Cursors.Hand,
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = transformGroup,
+            Background = badgeBackgroundBrush,
+            BorderBrush = badgeBorderBrush,
             Child = logoImage,
             ToolTip = "Кликни, чтобы подбить на лету!"
         };
-        badgeBorder.SetResourceReference(Border.BackgroundProperty, "Card");
-        badgeBorder.SetResourceReference(Border.BorderBrushProperty, "Accent");
         badgeBorder.MouseLeftButtonDown += (_, e) =>
         {
             BonkMidAir();
@@ -143,17 +327,23 @@ internal sealed class FlyingLogoWindow : Window
         root.Children.Add(sparkleCanvas);
         root.Children.Add(badgeBorder);
         Content = root;
+
+        frameTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        frameTimer.Tick += OnFrameTick;
     }
 
     public void StartFlight()
     {
-        if (finishedOrAborted || renderingHooked)
+        if (finishedOrAborted || timerRunning)
             return;
 
         Show();
         lastTickTimestamp = Stopwatch.GetTimestamp();
-        CompositionTarget.Rendering += OnRendering;
-        renderingHooked = true;
+        frameTimer.Start();
+        timerRunning = true;
     }
 
     public void BonkMidAir()
@@ -162,10 +352,10 @@ internal sealed class FlyingLogoWindow : Window
             return;
 
         var random = Random.Shared;
-        velX = (velX >= 0 ? -1.0 : 1.0) * random.Next(880, 1240);
-        velY = -Math.Max(780.0, Math.Abs(velY) + 220.0);
+        velX = (velX >= 0 ? -1.0 : 1.0) * random.Next(1950, 2650);
+        velY = -Math.Max(1750.0, Math.Abs(velY) + 380.0);
         ClampSpeed();
-        spinVelocity = Math.Min(spinVelocity + 520.0, 4200.0);
+        spinVelocity = Math.Min(spinVelocity + 720.0, 5400.0);
 
         if (!returning)
             freeFlightDuration = Math.Min(MaxFlightDurationSeconds, Math.Max(freeFlightDuration, elapsedSeconds + 1.35));
@@ -180,7 +370,7 @@ internal sealed class FlyingLogoWindow : Window
             return;
 
         finishedOrAborted = true;
-        UnhookRendering();
+        StopFrameTimer();
         sparkleCanvas.Children.Clear();
         Close();
     }
@@ -188,19 +378,30 @@ internal sealed class FlyingLogoWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero)
+        cachedHwnd = new WindowInteropHelper(this).Handle;
+        if (cachedHwnd == IntPtr.Zero)
             return;
 
-        nint currentStyle = GetWindowLongPtr(hwnd, GwlExStyle);
-        SetWindowLongPtr(hwnd, GwlExStyle, currentStyle | WsExToolWindow | WsExNoActivate);
+        nint currentStyle = GetWindowLongPtr(cachedHwnd, GwlExStyle);
+        SetWindowLongPtr(cachedHwnd, GwlExStyle, currentStyle | WsExToolWindow | WsExNoActivate);
+        UpdateDpiScale(VisualTreeHelper.GetDpi(this));
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        UpdateDpiScale(newDpi);
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        UnhookRendering();
+        StopFrameTimer();
         sparkleCanvas.Children.Clear();
+        cachedHwnd = IntPtr.Zero;
         base.OnClosed(e);
+
+        if (ownsThreadDispatcher && !Dispatcher.HasShutdownStarted && !Dispatcher.HasShutdownFinished)
+            Dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
     }
 
     internal bool StepPhysicsCore(double dtSeconds, Rect bounds, Func<Point?>? homeResolver = null)
@@ -217,7 +418,7 @@ internal sealed class FlyingLogoWindow : Window
             posY += velY * dt;
 
             currentAngle += spinVelocity * dt;
-            spinVelocity = Math.Max(920.0, spinVelocity * Math.Exp(-0.18 * dt));
+            spinVelocity = Math.Max(1850.0, spinVelocity * Math.Exp(-0.14 * dt));
 
             double minX = bounds.Left - BadgeInset;
             double maxX = Math.Max(minX, bounds.Right - BadgeInset - BadgeSize);
@@ -258,11 +459,13 @@ internal sealed class FlyingLogoWindow : Window
                 BounceCount++;
                 var random = Random.Shared;
                 if (bouncedX)
-                    velY += random.Next(-110, 111);
+                    velY += random.Next(-220, 221);
                 if (bouncedY)
-                    velX += random.Next(-110, 111);
+                    velX += random.Next(-220, 221);
+                velX *= 1.03;
+                velY *= 1.03;
                 ClampSpeed();
-                spinVelocity = Math.Min(spinVelocity + 130.0, 3800.0);
+                spinVelocity = Math.Min(spinVelocity + 260.0, 5400.0);
 
                 TriggerSquash(horizontalImpact: bouncedX && !bouncedY);
                 SpawnImpactSparks();
@@ -309,16 +512,12 @@ internal sealed class FlyingLogoWindow : Window
         }
 
         badgeRotate.Angle = currentAngle % 360.0;
-        if (IsLoaded && IsVisible)
-        {
-            Left = posX;
-            Top = posY;
-        }
+        ApplyWindowPosition(posX, posY);
 
         return true;
     }
 
-    private void OnRendering(object? sender, EventArgs e)
+    private void OnFrameTick(object? sender, EventArgs e)
     {
         long now = Stopwatch.GetTimestamp();
         double dt = (double)(now - lastTickTimestamp) / Stopwatch.Frequency;
@@ -326,20 +525,43 @@ internal sealed class FlyingLogoWindow : Window
 
         if (!StepPhysicsCore(dt, workArea, resolveHomeOrigin))
         {
-            UnhookRendering();
+            StopFrameTimer();
             int bounces = BounceCount;
             Close();
             FlightCompleted?.Invoke(bounces);
         }
     }
 
-    private void UnhookRendering()
+    private void StopFrameTimer()
     {
-        if (!renderingHooked)
+        if (!timerRunning)
             return;
 
-        CompositionTarget.Rendering -= OnRendering;
-        renderingHooked = false;
+        frameTimer.Stop();
+        timerRunning = false;
+    }
+
+    private void UpdateDpiScale(DpiScale dpi)
+    {
+        cachedDpiScaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        cachedDpiScaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+    }
+
+    private void ApplyWindowPosition(double dipX, double dipY)
+    {
+        if (!IsLoaded || !IsVisible)
+            return;
+
+        if (cachedHwnd != IntPtr.Zero)
+        {
+            int deviceX = (int)Math.Round(dipX * cachedDpiScaleX);
+            int deviceY = (int)Math.Round(dipY * cachedDpiScaleY);
+            _ = SetWindowPos(cachedHwnd, IntPtr.Zero, deviceX, deviceY, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+            return;
+        }
+
+        Left = dipX;
+        Top = dipY;
     }
 
     private void ClampSpeed()
@@ -366,8 +588,8 @@ internal sealed class FlyingLogoWindow : Window
         if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation)
             return;
 
-        double targetX = horizontalImpact ? 0.80 : 1.20;
-        double targetY = horizontalImpact ? 1.20 : 0.80;
+        double targetX = horizontalImpact ? 0.74 : 1.28;
+        double targetY = horizontalImpact ? 1.28 : 0.74;
 
         var animX = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
         animX.KeyFrames.Add(new EasingDoubleKeyFrame(targetX, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(55)), BounceEase));
@@ -386,16 +608,8 @@ internal sealed class FlyingLogoWindow : Window
         if (!IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation || sparkleCanvas.Children.Count > 48)
             return;
 
-        Brush[] palette =
-        [
-            TryFindResource("Accent") as Brush ?? Brushes.DeepSkyBlue,
-            TryFindResource("AccentHover") as Brush ?? Brushes.LightSkyBlue,
-            TryFindResource("Warning") as Brush ?? Brushes.Gold,
-            TryFindResource("Success") as Brush ?? Brushes.LightGreen
-        ];
-
         var random = Random.Shared;
-        const int count = 6;
+        const int count = 8;
         for (int index = 0; index < count; index++)
         {
             double size = random.Next(4, 7);
@@ -403,7 +617,7 @@ internal sealed class FlyingLogoWindow : Window
             {
                 Width = size,
                 Height = size,
-                Fill = palette[(index + BounceCount) % palette.Length],
+                Fill = sparkPalette[(index + BounceCount) % sparkPalette.Length],
                 IsHitTestVisible = false
             };
             var translate = new TranslateTransform();
@@ -430,6 +644,13 @@ internal sealed class FlyingLogoWindow : Window
         }
     }
 
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     private static IEasingFunction CreateEase()
     {
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -442,6 +663,17 @@ internal sealed class FlyingLogoWindow : Window
 
     private static nint SetWindowLongPtr(IntPtr hwnd, int nIndex, nint dwNewLong) =>
         IntPtr.Size == 8 ? SetWindowLongPtr64(hwnd, nIndex, dwNewLong) : SetWindowLong32(hwnd, nIndex, dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd,
+        IntPtr hWndInsertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint uFlags);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     private static extern nint GetWindowLongPtr64(IntPtr hWnd, int nIndex);

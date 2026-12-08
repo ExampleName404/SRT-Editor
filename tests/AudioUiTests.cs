@@ -244,17 +244,26 @@ internal static class AudioUiTests
         Check.True(detached && settings.IsLogoDetachedCore && aboutLogo.Opacity < 0.5,
             "Spinning the About logo past critical speed detaches it from its mount for desktop flight.");
 
+        var session = new FlyingLogoSession();
+        session.AbortAndClose();
+        session.AbortAndClose();
+        Check.True(session.IsAborted,
+            "FlyingLogoSession safely aborts before window attachment.");
+
         var workArea = new Rect(0, 0, 1280, 720);
         var homeOrigin = new Point(400, 300);
-        var flying = new FlyingLogoWindow((BitmapSource)aboutLogo.Source, homeOrigin, 45, 2250, workArea, () => homeOrigin);
+        var flying = new FlyingLogoWindow((BitmapSource)aboutLogo.Source, homeOrigin, 45, 2250, workArea, () => homeOrigin, FlyingLogoPalette.Default);
         try
         {
+            Check.True(!session.Attach(flying.Dispatcher, flying),
+                "Aborted FlyingLogoSession rejects late attachment.");
+
             bool flyingActive = true;
             for (int tick = 0; tick < 220 && flyingActive; tick++)
                 flyingActive = flying.StepPhysicsCore(0.04, workArea, () => homeOrigin);
 
-            Check.True(!flyingActive && flying.BounceCount >= 3,
-                "FlyingLogoWindow bounces multiple times across screen bounds and completes smooth return home.");
+            Check.True(!flyingActive && flying.BounceCount >= 8,
+                "FlyingLogoWindow flies at high speed, bounces multiple times across screen bounds, and returns home.");
         }
         finally
         {
