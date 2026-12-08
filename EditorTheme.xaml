@@ -12,6 +12,28 @@
 
     <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
 
+    <!-- Checkerboard backdrop for semi-transparent color swatches -->
+    <DrawingBrush x:Key="ColorCheckerboardBrush" TileMode="Tile" Viewport="0,0,8,8"
+                  ViewportUnits="Absolute" po:Freeze="True">
+        <DrawingBrush.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="#C8C8C8">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,8,8" />
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#8E8E8E">
+                    <GeometryDrawing.Geometry>
+                        <GeometryGroup>
+                            <RectangleGeometry Rect="0,0,4,4" />
+                            <RectangleGeometry Rect="4,4,4,4" />
+                        </GeometryGroup>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
     <!-- Unified Custom Focus Visual (replaces SystemParameters.FocusVisualStyleKey) -->
     <Style x:Key="GlassFocusVisual">
         <Setter Property="Control.Template">
@@ -276,6 +298,112 @@
         <Setter Property="Padding" Value="9,3" />
         <Setter Property="MinHeight" Value="26" />
         <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
+    <!-- Compact Reset Chip Button (for per-token color reset) -->
+    <Style x:Key="TinyResetButton" TargetType="Button" BasedOn="{StaticResource ToolbarGlassButton}">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="MinWidth" Value="24" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+        <Setter Property="Background" Value="{DynamicResource GlassButtonFill}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    </Style>
+
+    <!-- Palette Color Tile Button -->
+    <Style x:Key="ColorTileButton" TargetType="Button">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+        <Setter Property="Background" Value="{DynamicResource Card}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="MinHeight" Value="46" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="PressScale" ScaleX="1" ScaleY="1" />
+                        </Grid.RenderTransform>
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12"
+                                SnapsToDevicePixels="True" />
+                        <Border x:Name="HoverOverlay" Background="{DynamicResource CardHoverFill}"
+                                BorderBrush="{DynamicResource LineHover}"
+                                BorderThickness="1" CornerRadius="12" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <Border x:Name="PressedOverlay" Background="{DynamicResource PressedOverlayBrush}"
+                                CornerRadius="12" Opacity="0"
+                                IsHitTestVisible="False" SnapsToDevicePixels="True" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.14" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.18" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="0.975" Duration="0:0:0.08" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="0.975" Duration="0:0:0.08" EasingFunction="{StaticResource LiquidEase}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="0:0:0.08" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleX"
+                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressScale" Storyboard.TargetProperty="ScaleY"
+                                                         To="1.0" Duration="0:0:0.16" EasingFunction="{StaticResource LiquidSpring}" />
+                                        <DoubleAnimation Storyboard.TargetName="PressedOverlay" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="0:0:0.12" EasingFunction="{StaticResource LiquidEase}" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Root" Property="Opacity" Value="0.38" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- Compact Icon ToggleButton -->

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -15,10 +16,16 @@ internal static class ThemeTests
         {
             AllThemeDictionariesHaveMatchingFrozenTokens();
             LiveThemeSwitchingUpdatesWindowsDiffAndWaveform();
-            CustomJsonThemesCreateReloadApplyAndFallback();
+            CustomizableThemeLiveEditorAndColorPickerWork();
         }
         finally
         {
+            if (Directory.Exists(AppPaths.ThemesDirectory))
+            {
+                try { Directory.Delete(AppPaths.ThemesDirectory, recursive: true); }
+                catch (IOException) { }
+            }
+            EditorPreferences.Reset();
             AppTheme.ReloadCatalog();
             AppTheme.Apply(AppTheme.Default.Id);
         }
@@ -26,17 +33,29 @@ internal static class ThemeTests
 
     private static void AllThemeDictionariesHaveMatchingFrozenTokens()
     {
-        Check.True(AppTheme.BuiltInCatalog.Count == 5 &&
-                   AppTheme.WarmSlate.DisplayName == "Warm Coffee (кофейная)",
-            "Built-in catalog registers all 5 themes including Warm Coffee.");
+        var skipped = AppTheme.ReloadCatalog();
+        Check.True(skipped.Count == 0 &&
+                   AppTheme.BuiltInCatalog.Count == 5 &&
+                   AppTheme.Catalog.Count == AppTheme.BuiltInCatalog.Count + 1 &&
+                   AppTheme.WarmSlate.DisplayName == "Warm Coffee (кофейная)" &&
+                   AppTheme.Catalog.Any(t => AppTheme.IsCustomizable(t) && t.IsCustom),
+            "Catalog registers 5 built-in presets plus the built-in customizable theme slot.");
+
         Check.True(AppTheme.Find(null) == AppTheme.Default &&
                    AppTheme.Find("unknown-theme") == AppTheme.Default &&
-                   AppTheme.Find("PAPER-LIGHT") == AppTheme.PaperLight,
-            "AppTheme.Find resolves themes case-insensitively and falls back to Liquid Glass.");
+                   AppTheme.Find("PAPER-LIGHT") == AppTheme.PaperLight &&
+                   AppTheme.IsCustomizable(AppTheme.Find("CUSTOM")),
+            "AppTheme.Find resolves presets and customizable slot case-insensitively.");
 
         var reference = AppTheme.LoadDictionary(AppTheme.Default);
         var expectedKeys = reference.Keys.Cast<object>().Select(k => k.ToString()!).ToHashSet(StringComparer.Ordinal);
         Check.True(expectedKeys.Count > 50, "Default theme dictionary exposes all semantic tokens.");
+
+        foreach (var slot in AppTheme.EditableColorSlots)
+        {
+            Check.True(expectedKeys.Contains(slot.Key),
+                $"Editable color slot '{slot.Key}' exists in the reference theme dictionary.");
+        }
 
         foreach (var theme in AppTheme.BuiltInCatalog)
         {
@@ -106,13 +125,16 @@ internal static class ThemeTests
 
             var themeCombo = (ComboBox)settings.FindName("ThemeSelection");
             var themeHint = (TextBlock)settings.FindName("ThemeHint");
+            var editorCard = (Border)settings.FindName("CustomThemeEditorCard");
+            var customizeButton = (Button)settings.FindName("CustomizeCurrentThemeButton");
+
             Check.True(themeCombo.Items.Count == AppTheme.Catalog.Count,
-                "ThemeSelection ComboBox lists every registered theme.");
+                "ThemeSelection ComboBox lists all built-in presets and customizable theme.");
 
             Color? darkDiffColor = null;
             Color? lightDiffColor = null;
 
-            foreach (var theme in AppTheme.Catalog.Where(t => t != AppTheme.Default).Append(AppTheme.Default))
+            foreach (var theme in AppTheme.BuiltInCatalog.Where(t => t != AppTheme.Default).Append(AppTheme.Default))
             {
                 themeCombo.SelectedItem = theme;
                 content.UpdateLayout();
@@ -120,8 +142,10 @@ internal static class ThemeTests
 
                 Check.True(AppTheme.Current == theme &&
                            EditorPreferences.ReadThemeId() == theme.Id &&
-                           themeHint.Text == theme.Description,
-                    $"Selecting theme '{theme.Id}' applies it live and persists it to settings.json.");
+                           themeHint.Text == theme.Description &&
+                           editorCard.Visibility == Visibility.Collapsed &&
+                           customizeButton.Visibility == Visibility.Visible,
+                    $"Selecting preset '{theme.Id}' applies it live, hides inline custom editor, and saves selection.");
 
                 var mergedSources = Application.Current.Resources.MergedDictionaries
                     .Select(d => d.Source?.OriginalString ?? "")
@@ -157,8 +181,9 @@ internal static class ThemeTests
 
             Check.True(settings.ResetSettingsCore() &&
                        AppTheme.Current == AppTheme.Default &&
-                       Equals(themeCombo.SelectedItem, AppTheme.Default),
-                "ResetSettingsCore reverts active theme back to Liquid Glass.");
+                       Equals(themeCombo.SelectedItem, AppTheme.Default) &&
+                       editorCard.Visibility == Visibility.Collapsed,
+                "ResetSettingsCore reverts active theme back to Liquid Glass and hides custom editor.");
             settings.Close();
             settings = null;
 
@@ -173,89 +198,183 @@ internal static class ThemeTests
         }
     }
 
-    private static void CustomJsonThemesCreateReloadApplyAndFallback()
+    private static void CustomizableThemeLiveEditorAndColorPickerWork()
     {
         var window = new MainWindow();
         var editor = (EditorViewModel)window.DataContext;
         EditorSettingsWindow? settings = null;
-        string? templatePath = null;
+        string? externalThemePath = null;
         string? brokenPath = null;
 
         try
         {
+            var ambientLayer = (UIElement)window.FindName("AmbientGlowLayer");
+
             settings = new EditorSettingsWindow(editor);
-            var themesFolderBox = (TextBox)settings.FindName("CustomThemesFolder");
+            var settingsTabs = (TabControl)settings.FindName("SettingsTabs");
+            var interfaceTab = (TabItem)settings.FindName("InterfaceTab");
+            settingsTabs.SelectedItem = interfaceTab;
+
+            var settingsContent = (FrameworkElement)settings.Content;
+            settingsContent.Measure(new Size(660, 620));
+            settingsContent.Arrange(new Rect(0, 0, 660, 620));
+            settingsContent.UpdateLayout();
+
             var themeCombo = (ComboBox)settings.FindName("ThemeSelection");
-            Check.True(themesFolderBox.Text == AppPaths.ThemesDirectory,
-                "Settings Interface tab displays AppPaths.ThemesDirectory.");
+            var baseCombo = (ComboBox)settings.FindName("CustomBaseSelection");
+            var editorCard = (Border)settings.FindName("CustomThemeEditorCard");
+            var customizeButton = (Button)settings.FindName("CustomizeCurrentThemeButton");
 
-            templatePath = settings.CreateCustomThemeCore();
-            string guidePath = Path.Combine(AppPaths.ThemesDirectory, "README.txt");
+            // 1. Switching from Warm Coffee to Настраиваемая seeds custom.json from Warm Coffee
+            themeCombo.SelectedItem = AppTheme.WarmSlate;
+            themeCombo.SelectedItem = AppTheme.Find(AppTheme.CustomizableId);
+            settingsContent.UpdateLayout();
 
-            Check.True(!string.IsNullOrEmpty(templatePath) &&
-                       File.Exists(templatePath) &&
-                       File.Exists(guidePath) &&
-                       File.ReadAllText(templatePath).Contains("Моя тема", StringComparison.Ordinal),
-                "CreateCustomThemeCore creates a readable Russian JSON template and README.txt.");
+            Check.True(AppTheme.HasSavedCustomizableTheme() &&
+                       AppTheme.IsCustomizable(AppTheme.Current) &&
+                       EditorPreferences.ReadThemeId() == AppTheme.CustomizableId &&
+                       editorCard.Visibility == Visibility.Visible &&
+                       customizeButton.Visibility == Visibility.Collapsed &&
+                       File.ReadAllText(AppTheme.CustomizableFilePath).Contains("\"warm-slate\"", StringComparison.Ordinal),
+                "Selecting Настраиваемая initializes custom.json from the previously active theme and opens the inline editor.");
 
-            Check.True(AppTheme.Catalog.Count == AppTheme.BuiltInCatalog.Count + 1 &&
-                       AppTheme.Current.IsCustom &&
-                       AppTheme.Current.Id == "custom:my-theme" &&
-                       Equals(themeCombo.SelectedItem, AppTheme.Current) &&
-                       EditorPreferences.ReadThemeId() == "custom:my-theme",
-                "Creating a custom theme registers, activates, and persists it.");
+            var baseToggle = baseCombo.Template.FindName("ToggleButton", baseCombo) as System.Windows.Controls.Primitives.ToggleButton;
+            Check.True(baseCombo.Cursor is null && baseToggle is not null && baseToggle.Cursor == Cursors.Hand,
+                "CustomBaseSelection ComboBox preserves non-Hand cursor on root and Hand cursor on ToggleButton.");
 
-            File.WriteAllText(templatePath, """
+            // 2. Editing colors in-app updates resources, derived brushes, and auto-contrast AccentInk
+            settings.SetCustomColorCore("Canvas", Color.FromRgb(0x11, 0x22, 0x33));
+            settings.SetCustomColorCore("Surface", Color.FromRgb(0x22, 0x33, 0x44));
+            settings.SetCustomColorCore("Accent", Color.FromRgb(0xFF, 0xE6, 0x00));
+            settings.SetCustomColorCore("Error", Color.FromRgb(0xE5, 0x39, 0x35));
+
+            var brightAccentInk = (SolidColorBrush)Application.Current.FindResource("AccentInk");
+            var canvasBrush = (SolidColorBrush)Application.Current.FindResource("Canvas");
+            var primaryFill = (SolidColorBrush)Application.Current.FindResource("PrimaryGlassFill");
+            var buttonFill = (SolidColorBrush)Application.Current.FindResource("GlassButtonFill");
+            var waveBrush = (SolidColorBrush)Application.Current.FindResource("WaveSignalBrush");
+            var destructiveFill = (SolidColorBrush)Application.Current.FindResource("DestructiveGlassFill");
+
+            Check.True(canvasBrush.Color == Color.FromRgb(0x11, 0x22, 0x33) &&
+                       canvasBrush.IsFrozen &&
+                       primaryFill.Color == Color.FromRgb(0xFF, 0xE6, 0x00) &&
+                       buttonFill.Color != Color.FromRgb(0x22, 0x33, 0x44) &&
+                       waveBrush.IsFrozen &&
+                       destructiveFill.Color.R == 0xE5 &&
+                       brightAccentInk.Color == Color.FromRgb(0x14, 0x14, 0x16),
+                "In-app color edits freeze brushes, derive chrome/wave/destructive fills, and pick dark AccentInk on bright yellow Accent.");
+
+            settings.SetCustomColorCore("Accent", Color.FromRgb(0x1A, 0x23, 0x7E));
+            var darkAccentInk = (SolidColorBrush)Application.Current.FindResource("AccentInk");
+            Check.True(darkAccentInk.Color == Colors.White &&
+                       Application.Current.Resources.MergedDictionaries.Count(AppTheme.IsThemeDictionary) == 1,
+                "Dark indigo Accent automatically picks white AccentInk without duplicating theme dictionaries.");
+
+            // 3. Toggles, base switch, single-color reset, live preview without disk write, and full reset
+            settings.SetCustomGlassBackdropCore(true);
+            Check.True(AppTheme.Current.UseGlassBackdrop && ambientLayer.Visibility == Visibility.Visible,
+                "Enabling glass backdrop inside custom editor enables Acrylic mode and AmbientGlowVisibility.");
+
+            settings.SetCustomDarkModeCore(false);
+            Check.True(!AppTheme.Current.IsDark,
+                "Toggling dark mode off persists IsDark=false on the customizable theme.");
+
+            settings.SelectCustomBaseCore(AppTheme.PaperLight);
+            settings.SetCustomColorCore("Canvas", null);
+            Check.True(((SolidColorBrush)Application.Current.FindResource("Canvas")).Color == Color.FromRgb(0xEE, 0xF1, 0xF5) &&
+                       ((SolidColorBrush)Application.Current.FindResource("Accent")).Color == Color.FromRgb(0x1A, 0x23, 0x7E),
+                "Resetting single Canvas color falls back to newly selected Paper Light base while preserving explicit Accent.");
+
+            var savedJsonBeforePreview = File.ReadAllText(AppTheme.CustomizableFilePath);
+            var liveData = AppTheme.LoadCustomData(AppTheme.Current, AppTheme.PaperLight);
+            liveData.ExplicitColors["Accent"] = Color.FromRgb(0x00, 0xBF, 0xA5);
+            AppTheme.PreviewCustomData(AppTheme.Current, liveData);
+            Check.True(((SolidColorBrush)Application.Current.FindResource("Accent")).Color == Color.FromRgb(0x00, 0xBF, 0xA5) &&
+                       File.ReadAllText(AppTheme.CustomizableFilePath) == savedJsonBeforePreview,
+                "PreviewCustomData updates application brushes live without touching custom.json on disk.");
+            AppTheme.Apply(AppTheme.CustomizableId);
+
+            settings.ResetCustomThemeCore();
+            Check.True(((SolidColorBrush)Application.Current.FindResource("Accent")).Color == Color.FromRgb(0x00, 0x66, 0xCC) &&
+                       AppTheme.LoadCustomData(AppTheme.Current, AppTheme.PaperLight).ExplicitColors.Count == 0,
+                "ResetCustomThemeCore clears explicit overrides back to the active base palette.");
+
+            // 4. ColorPickerWindow conversion math, hex parsing, layout, and cancel rollback
+            var originalSample = Color.FromRgb(0xD9, 0x77, 0x57);
+            var (h, s, v) = ColorPickerWindow.RgbToHsv(originalSample);
+            var roundtrip = ColorPickerWindow.HsvToRgb(h, s, v);
+            Check.True(Math.Abs(roundtrip.R - originalSample.R) <= 1 &&
+                       Math.Abs(roundtrip.G - originalSample.G) <= 1 &&
+                       Math.Abs(roundtrip.B - originalSample.B) <= 1 &&
+                       ColorPickerWindow.TryParseFlexibleHex("ff6600", out Color hexParsed) &&
+                       hexParsed == Color.FromRgb(0xFF, 0x66, 0x00) &&
+                       ColorPickerWindow.TryParseFlexibleHex("#80112233", out Color alphaParsed) &&
+                       alphaParsed == Color.FromArgb(0x80, 0x11, 0x22, 0x33) &&
+                       !ColorPickerWindow.TryParseFlexibleHex("not-hex", out _),
+                "ColorPickerWindow HSV roundtrip and flexible HEX parser handle opaque, alpha, and invalid inputs accurately.");
+
+            Color? lastLiveRollback = Color.FromRgb(0xAA, 0xBB, 0xCC);
+            var picker = new ColorPickerWindow(
+                "Главный акцент",
+                Color.FromRgb(0x0A, 0x84, 0xFF),
+                Color.FromRgb(0x00, 0x66, 0xCC),
+                isOverridden: false,
+                c => lastLiveRollback = c);
+            var pickerContent = (FrameworkElement)picker.Content;
+            pickerContent.Measure(new Size(356, 520));
+            pickerContent.Arrange(new Rect(0, 0, 356, 520));
+            pickerContent.UpdateLayout();
+            picker.Close();
+            Check.True(lastLiveRollback is null,
+                "Closing ColorPickerWindow without confirmation triggers live-preview rollback.");
+
+            // 5. External *.json compatibility, broken JSON skipping, no custom.json duplicate, fallback on delete
+            externalThemePath = Path.Combine(AppPaths.ThemesDirectory, "ocean.json");
+            File.WriteAllText(externalThemePath, """
                 {
-                  "name": "Тестовая кофейная",
-                  "description": "Проверка живого обновления",
-                  "base": "warm-slate",
+                  "name": "Океан",
+                  "base": "graphite-dark",
                   "colors": {
-                    "Canvas": "#112233",
-                    "Accent": "#FF6600"
+                    "Accent": "#00B4D8"
                   }
                 }
                 """);
-
-            var skipped = settings.ReloadThemesCore();
-            Check.True(skipped.Count == 0 &&
-                       ((SolidColorBrush)Application.Current.FindResource("Canvas")).Color == Color.FromRgb(0x11, 0x22, 0x33) &&
-                       ((SolidColorBrush)Application.Current.FindResource("Accent")).Color == Color.FromRgb(0xFF, 0x66, 0x00) &&
-                       ((SolidColorBrush)Application.Current.FindResource("PrimaryGlassFill")).Color == Color.FromRgb(0xFF, 0x66, 0x00) &&
-                       Application.Current.Resources.MergedDictionaries.Count(AppTheme.IsThemeDictionary) == 1,
-                "ReloadThemesCore applies edited JSON colors and derived button fills live without duplicating merged dictionaries.");
-
             brokenPath = Path.Combine(AppPaths.ThemesDirectory, "broken.json");
             File.WriteAllText(brokenPath, "{not-valid-json");
-            skipped = settings.ReloadThemesCore();
-            Check.True(skipped.Count == 1 && skipped[0] == "broken.json" &&
-                       AppTheme.Current.Id == "custom:my-theme",
-                "Broken custom theme JSON files are skipped cleanly without crashing or dropping the valid active theme.");
 
-            File.Delete(templatePath);
+            var reloadSkipped = settings.ReloadThemesCore();
+            Check.True(reloadSkipped.Count == 1 &&
+                       reloadSkipped[0] == "broken.json" &&
+                       AppTheme.Catalog.Count == AppTheme.BuiltInCatalog.Count + 2 &&
+                       AppTheme.Catalog.Count(t => AppTheme.IsCustomizable(t)) == 1,
+                "ReloadThemesCore loads external custom JSON themes without duplicating custom.json and skips malformed JSON.");
+
+            var oceanTheme = AppTheme.Find("custom:ocean");
+            themeCombo.SelectedItem = oceanTheme;
+            settings.SetCustomColorCore("Canvas", Color.FromRgb(0x08, 0x1C, 0x28));
+            Check.True(editorCard.Visibility == Visibility.Visible &&
+                       File.ReadAllText(externalThemePath).Contains("#081C28", StringComparison.OrdinalIgnoreCase),
+                "Selecting an external custom JSON theme keeps the inline palette editor active and saves edits back to its file.");
+
+            File.Delete(externalThemePath);
             File.Delete(brokenPath);
-            templatePath = null;
+            externalThemePath = null;
             brokenPath = null;
 
-            skipped = settings.ReloadThemesCore();
-            Check.True(skipped.Count == 0 &&
-                       AppTheme.Catalog.Count == AppTheme.BuiltInCatalog.Count &&
+            reloadSkipped = settings.ReloadThemesCore();
+            Check.True(reloadSkipped.Count == 0 &&
                        AppTheme.Current == AppTheme.Default &&
-                       Equals(themeCombo.SelectedItem, AppTheme.Default),
-                "Deleting an active custom theme falls back cleanly to Liquid Glass on reload.");
+                       editorCard.Visibility == Visibility.Collapsed,
+                "Deleting an active external JSON theme falls back cleanly to Liquid Glass.");
         }
         finally
         {
             settings?.Close();
-            if (templatePath is not null && File.Exists(templatePath))
-                File.Delete(templatePath);
+            if (externalThemePath is not null && File.Exists(externalThemePath))
+                File.Delete(externalThemePath);
             if (brokenPath is not null && File.Exists(brokenPath))
                 File.Delete(brokenPath);
-            if (Directory.Exists(AppPaths.ThemesDirectory))
-            {
-                try { Directory.Delete(AppPaths.ThemesDirectory, recursive: true); }
-                catch (IOException) { }
-            }
+            editor.New();
             window.Close();
         }
     }

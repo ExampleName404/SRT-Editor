@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Navigation;
 
 namespace SrtEditor;
@@ -15,6 +16,7 @@ public partial class EditorSettingsWindow : Window
     private CancellationTokenSource? modelOperation;
     private bool closeAfterModelOperation;
     private bool settingsWereReset;
+    private bool suppressCustomControls;
 
     internal bool SettingsWereReset => settingsWereReset;
 
@@ -26,6 +28,26 @@ public partial class EditorSettingsWindow : Window
         public string ActionName => $"{ActionLabel} Whisper {Model.Name}";
     }
 
+    private sealed record ColorTileRow(
+        string Key,
+        string Label,
+        string Group,
+        string Hint,
+        Color EffectiveColor,
+        Color BaseColor,
+        bool IsOverridden,
+        Brush EffectiveBrush)
+    {
+        public Visibility OverriddenVisibility => IsOverridden ? Visibility.Visible : Visibility.Collapsed;
+        public string HexDisplay => AppTheme.FormatHexColor(EffectiveColor);
+        public string ToolTipText => IsOverridden
+            ? $"{Hint} (изменён: {HexDisplay})"
+            : $"{Hint} (из базы: {HexDisplay})";
+        public string ResetButtonName => $"Сбросить «{Label}» к базе";
+    }
+
+    private sealed record ColorTileGroup(string GroupName, IReadOnlyList<ColorTileRow> Items);
+
     internal EditorSettingsWindow(EditorViewModel editor)
     {
         this.editor = editor;
@@ -35,11 +57,13 @@ public partial class EditorSettingsWindow : Window
         TimeInputMode.SelectedIndex = editor.SplitTimeInput ? 1 : 0;
         TimeInputMode.SelectionChanged += TimeInputMode_SelectionChanged;
         AppTheme.ReloadCatalog();
-        CustomThemesFolder.Text = AppPaths.ThemesDirectory;
         ThemeSelection.ItemsSource = AppTheme.Catalog;
-        ThemeSelection.SelectedItem = AppTheme.Find(AppTheme.Current.Id);
+        ThemeSelection.SelectedItem = FindThemeInCatalog(AppTheme.Current.Id);
         ThemeHint.Text = AppTheme.Current.Description;
         ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
+        CustomBaseSelection.ItemsSource = AppTheme.BuiltInCatalog;
+        CustomBaseSelection.SelectionChanged += CustomBaseSelection_SelectionChanged;
+        SyncCustomThemeEditor(animateReveal: false);
         CacheFolder.Text = AppPaths.DataDirectory;
         ModelSelection.ItemsSource = WhisperModel.Catalog;
         ModelSelection.SelectedItem = WhisperModel.Selected;
@@ -63,14 +87,380 @@ public partial class EditorSettingsWindow : Window
 
     private void ThemeSelection_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ThemeSelection.SelectedItem is not AppThemeInfo theme)
+        if (ThemeSelection.SelectedItem is not AppThemeInfo selected)
             return;
 
-        var applied = AppTheme.Apply(theme.Id);
-        ThemeHint.Text = applied.Description;
+        var previousTheme = AppTheme.Current;
+        bool wasCustom = previousTheme.IsCustom;
+        AppThemeInfo target = selected;
+
         try
         {
-            EditorPreferences.SaveThemeId(applied.Id);
+            if (AppTheme.IsCustomizable(selected) && !AppTheme.HasSavedCustomizableTheme())
+                target = AppTheme.EnsureCustomizableInitialized(previousTheme);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetCustomThemesStatus($"Не удалось создать файл настраиваемой темы. {exception.Message}");
+        }
+
+        var applied = AppTheme.Apply(target.Id);
+        SyncThemeComboSelection(applied);
+        ThemeHint.Text = applied.Description;
+        SaveSelectedThemePreference(applied);
+        SyncCustomThemeEditor(animateReveal: !wasCustom && applied.IsCustom);
+    }
+
+    private void CustomizeCurrentTheme_Click(object sender, RoutedEventArgs e)
+    {
+        var current = AppTheme.Current;
+        if (current.IsCustom)
+            return;
+
+        try
+        {
+            if (AppTheme.HasSavedCustomizableTheme())
+            {
+                var existingCustom = AppTheme.Find(AppTheme.CustomizableId);
+                var existingData = AppTheme.LoadCustomData(existingCustom, AppTheme.Default);
+                bool differsFromCurrent =
+                    !string.Equals(existingData.BaseThemeId, current.Id, StringComparison.OrdinalIgnoreCase) ||
+                    existingData.ExplicitColors.Count > 0 ||
+                    existingData.IsDark != current.IsDark ||
+                    existingData.UseGlassBackdrop != current.UseGlassBackdrop;
+
+                if (differsFromCurrent)
+                {
+                    var choice = MessageBox.Show(
+                        this,
+                        $"У вас уже сохранена настраиваемая тема.\n\n" +
+                        $"Да — начать заново на основе «{current.DisplayName}» (текущие свои цвета будут сброшены)\n" +
+                        $"Нет — открыть уже сохранённую настраиваемую тему",
+                        "Настраиваемая тема",
+                        MessageBoxButton.YesNoCancel,
+                        MessageBoxImage.Question,
+                        MessageBoxResult.No);
+
+                    if (choice == MessageBoxResult.Cancel)
+                        return;
+
+                    if (choice == MessageBoxResult.Yes)
+                        AppTheme.ResetCustomTheme(existingCustom, current);
+                }
+            }
+            else
+            {
+                AppTheme.EnsureCustomizableInitialized(current);
+            }
+
+            var applied = AppTheme.Apply(AppTheme.CustomizableId);
+            SyncThemeComboSelection(applied);
+            ThemeHint.Text = applied.Description;
+            SaveSelectedThemePreference(applied);
+            SyncCustomThemeEditor(animateReveal: true);
+            SetCustomThemesStatus("");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetCustomThemesStatus($"Не удалось открыть редактор настраиваемой темы. {exception.Message}");
+        }
+    }
+
+    private void OpenThemesFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            AppTheme.EnsureThemesGuideFile();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetCustomThemesStatus($"Не удалось подготовить папку тем. {exception.Message}");
+            return;
+        }
+
+        if (TryOpenFolderInExplorer(AppPaths.ThemesDirectory, "папку пользовательских тем", out string? error))
+            SetCustomThemesStatus(error);
+    }
+
+    private void ReloadThemes_Click(object sender, RoutedEventArgs e) => ReloadThemesCore();
+
+    private void CustomBaseSelection_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (suppressCustomControls || CustomBaseSelection.SelectedItem is not AppThemeInfo baseTheme)
+            return;
+
+        SelectCustomBaseCore(baseTheme);
+    }
+
+    private void CustomAppearanceFlag_Changed(object sender, RoutedEventArgs e)
+    {
+        if (suppressCustomControls || !AppTheme.Current.IsCustom)
+            return;
+
+        bool isDark = CustomDarkModeToggle.IsChecked == true;
+        bool useGlass = CustomGlassBackdropToggle.IsChecked == true;
+        UpdateAndSaveCustomData(data => data with
+        {
+            IsDark = isDark,
+            UseGlassBackdrop = useGlass
+        });
+    }
+
+    private void EditColorTile_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ColorTileRow row } || !AppTheme.Current.IsCustom)
+            return;
+
+        var activeTheme = AppTheme.Current;
+        var initialData = AppTheme.LoadCustomData(activeTheme, AppTheme.Default);
+
+        var picker = new ColorPickerWindow(
+            row.Label,
+            row.EffectiveColor,
+            row.BaseColor,
+            row.IsOverridden,
+            liveColor =>
+            {
+                var previewColors = new Dictionary<string, Color>(initialData.ExplicitColors, StringComparer.Ordinal);
+                if (liveColor is { } chosen)
+                    previewColors[row.Key] = chosen;
+                else
+                    previewColors.Remove(row.Key);
+
+                AppTheme.PreviewCustomData(activeTheme, initialData with { ExplicitColors = previewColors });
+            })
+        {
+            Owner = this
+        };
+
+        if (picker.ShowDialog() == true)
+            SetCustomColorCore(row.Key, picker.ResetToBaseRequested ? null : picker.SelectedColor);
+        else
+            SyncCustomThemeEditor(animateReveal: false);
+    }
+
+    private void ResetSingleColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ColorTileRow row })
+            return;
+
+        e.Handled = true;
+        SetCustomColorCore(row.Key, null);
+    }
+
+    private void ResetCustomTheme_Click(object sender, RoutedEventArgs e) => ResetCustomThemeCore();
+
+    internal void SelectCustomBaseCore(AppThemeInfo baseTheme)
+    {
+        if (!AppTheme.Current.IsCustom || baseTheme.IsCustom)
+            return;
+
+        UpdateAndSaveCustomData(data => data with
+        {
+            BaseThemeId = baseTheme.Id,
+            IsDark = baseTheme.IsDark,
+            UseGlassBackdrop = baseTheme.UseGlassBackdrop
+        });
+    }
+
+    internal void SetCustomDarkModeCore(bool isDark)
+    {
+        if (!AppTheme.Current.IsCustom)
+            return;
+
+        UpdateAndSaveCustomData(data => data with { IsDark = isDark });
+    }
+
+    internal void SetCustomGlassBackdropCore(bool useGlass)
+    {
+        if (!AppTheme.Current.IsCustom)
+            return;
+
+        UpdateAndSaveCustomData(data => data with { UseGlassBackdrop = useGlass });
+    }
+
+    internal void SetCustomColorCore(string key, Color? color)
+    {
+        if (!AppTheme.Current.IsCustom)
+            return;
+
+        UpdateAndSaveCustomData(data =>
+        {
+            var updatedColors = new Dictionary<string, Color>(data.ExplicitColors, StringComparer.Ordinal);
+            if (color is { } chosen)
+                updatedColors[key] = chosen;
+            else
+                updatedColors.Remove(key);
+
+            return data with { ExplicitColors = updatedColors };
+        });
+    }
+
+    internal void ResetCustomThemeCore()
+    {
+        if (!AppTheme.Current.IsCustom)
+            return;
+
+        try
+        {
+            var baseTheme = CustomBaseSelection.SelectedItem as AppThemeInfo ?? AppTheme.Default;
+            var applied = AppTheme.ResetCustomTheme(AppTheme.Current, baseTheme);
+            SyncThemeComboSelection(applied);
+            ThemeHint.Text = applied.Description;
+            SaveSelectedThemePreference(applied);
+            SyncCustomThemeEditor(animateReveal: false);
+            SetCustomThemesStatus("Цвета сброшены к базовой палитре.");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetCustomThemesStatus($"Не удалось сбросить палитру. {exception.Message}");
+        }
+    }
+
+    internal IReadOnlyList<string> ReloadThemesCore()
+    {
+        string previousId = AppTheme.Current.Id;
+        var skipped = AppTheme.ReloadCatalog();
+        var applied = AppTheme.Apply(previousId);
+
+        SyncThemeComboSelection(applied);
+        ThemeHint.Text = applied.Description;
+        SyncCustomThemeEditor(animateReveal: false);
+
+        if (!string.Equals(previousId, applied.Id, StringComparison.OrdinalIgnoreCase))
+            SaveSelectedThemePreference(applied);
+
+        int customFileCount = AppTheme.Catalog.Count(t => t.IsCustom && !AppTheme.IsCustomizable(t));
+        if (skipped.Count > 0)
+        {
+            SetCustomThemesStatus($"Список обновлён. Пропущено с ошибкой JSON: {string.Join(", ", skipped)}.");
+        }
+        else
+        {
+            SetCustomThemesStatus(customFileCount > 0
+                ? $"Список обновлён. Дополнительных тем (.json): {customFileCount}."
+                : "Список тем и палитра обновлены.");
+        }
+
+        return skipped;
+    }
+
+    private void UpdateAndSaveCustomData(Func<CustomThemeData, CustomThemeData> update)
+    {
+        try
+        {
+            var current = AppTheme.Current;
+            var seed = CustomBaseSelection.SelectedItem as AppThemeInfo ?? AppTheme.Default;
+            var existing = AppTheme.LoadCustomData(current, seed);
+            var updated = update(existing);
+            var applied = AppTheme.SaveCustomData(current, updated);
+
+            SyncThemeComboSelection(applied);
+            ThemeHint.Text = applied.Description;
+            SaveSelectedThemePreference(applied);
+            SyncCustomThemeEditor(animateReveal: false);
+            SetCustomThemesStatus("");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            SetCustomThemesStatus($"Не удалось сохранить палитру. {exception.Message}");
+        }
+    }
+
+    private void SyncCustomThemeEditor(bool animateReveal)
+    {
+        var current = AppTheme.Current;
+        bool isCustom = current.IsCustom;
+
+        CustomizeCurrentThemeButton.Visibility = isCustom ? Visibility.Collapsed : Visibility.Visible;
+
+        bool wasCollapsed = CustomThemeEditorCard.Visibility != Visibility.Visible;
+        CustomThemeEditorCard.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!isCustom)
+            return;
+
+        CustomEditorTitle.Text = AppTheme.IsCustomizable(current)
+            ? "Настройка палитры"
+            : $"Настройка палитры · {current.DisplayName}";
+
+        var data = AppTheme.LoadCustomData(current, AppTheme.Default);
+        var effectiveColors = AppTheme.ResolveEditableColors(data, out var baseColors);
+        var baseTheme = AppTheme.BuiltInCatalog.FirstOrDefault(
+            t => string.Equals(t.Id, data.BaseThemeId, StringComparison.OrdinalIgnoreCase)) ?? AppTheme.Default;
+
+        CustomBaseSelection.SelectionChanged -= CustomBaseSelection_SelectionChanged;
+        try
+        {
+            CustomBaseSelection.SelectedItem = baseTheme;
+        }
+        finally
+        {
+            CustomBaseSelection.SelectionChanged += CustomBaseSelection_SelectionChanged;
+        }
+
+        suppressCustomControls = true;
+        try
+        {
+            CustomDarkModeToggle.IsChecked = data.IsDark;
+            CustomGlassBackdropToggle.IsChecked = data.UseGlassBackdrop;
+        }
+        finally
+        {
+            suppressCustomControls = false;
+        }
+
+        var groups = AppTheme.EditableColorSlots
+            .GroupBy(slot => slot.Group)
+            .Select(group => new ColorTileGroup(
+                group.Key,
+                group.Select(slot =>
+                {
+                    Color effective = effectiveColors.GetValueOrDefault(slot.Key, Colors.Transparent);
+                    Color baseColor = baseColors.GetValueOrDefault(slot.Key, effective);
+                    bool isOverridden = data.ExplicitColors.ContainsKey(slot.Key);
+                    var brush = new SolidColorBrush(effective);
+                    brush.Freeze();
+                    return new ColorTileRow(slot.Key, slot.Label, slot.Group, slot.Hint, effective, baseColor, isOverridden, brush);
+                }).ToArray()))
+            .ToArray();
+
+        CustomColorGroups.ItemsSource = groups;
+        ResetCustomThemeButton.IsEnabled =
+            data.ExplicitColors.Count > 0 ||
+            data.IsDark != baseTheme.IsDark ||
+            data.UseGlassBackdrop != baseTheme.UseGlassBackdrop;
+
+        CustomThemeFileHint.Text = current.CustomFilePath is { } path
+            ? $"Файл темы: {path}"
+            : $"Файл темы: {AppTheme.CustomizableFilePath}";
+
+        if (animateReveal && wasCollapsed && IsLoaded && IsVisible)
+            LiquidGlassWindow.AnimateReveal(CustomThemeEditorCard, offsetY: 8, durationMs: 180, startOpacity: 0.45);
+    }
+
+    private void SyncThemeComboSelection(AppThemeInfo selected)
+    {
+        ThemeSelection.SelectionChanged -= ThemeSelection_SelectionChanged;
+        try
+        {
+            ThemeSelection.ItemsSource = AppTheme.Catalog;
+            ThemeSelection.SelectedItem = FindThemeInCatalog(selected.Id) ?? selected;
+        }
+        finally
+        {
+            ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
+        }
+    }
+
+    private static AppThemeInfo? FindThemeInCatalog(string id) =>
+        AppTheme.Catalog.FirstOrDefault(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    private void SaveSelectedThemePreference(AppThemeInfo theme)
+    {
+        try
+        {
+            EditorPreferences.SaveThemeId(theme.Id);
             settingsWereReset = false;
             ThemeStatus.Visibility = Visibility.Collapsed;
             RefreshStorageSummary();
@@ -82,104 +472,12 @@ public partial class EditorSettingsWindow : Window
         }
     }
 
-    private void CreateCustomTheme_Click(object sender, RoutedEventArgs e) => CreateCustomThemeCore();
-
-    private void OpenThemesFolder_Click(object sender, RoutedEventArgs e)
+    private void SetCustomThemesStatus(string message)
     {
-        try
-        {
-            AppTheme.EnsureThemesGuideFile();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            CustomThemesStatus.Text = $"Не удалось подготовить папку тем. {exception.Message}";
-            return;
-        }
-
-        if (TryOpenFolderInExplorer(AppPaths.ThemesDirectory, "папку пользовательских тем", out string? error))
-            CustomThemesStatus.Text = error;
-    }
-
-    private void ReloadThemes_Click(object sender, RoutedEventArgs e) => ReloadThemesCore();
-
-    internal string CreateCustomThemeCore()
-    {
-        try
-        {
-            var (created, filePath) = AppTheme.CreateTemplateTheme(AppTheme.Current);
-            ThemeSelection.SelectionChanged -= ThemeSelection_SelectionChanged;
-            try
-            {
-                ThemeSelection.ItemsSource = AppTheme.Catalog;
-                ThemeSelection.SelectedItem = created;
-            }
-            finally
-            {
-                ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
-            }
-
-            var applied = AppTheme.Apply(created.Id);
-            ThemeHint.Text = applied.Description;
-            try
-            {
-                EditorPreferences.SaveThemeId(applied.Id);
-                settingsWereReset = false;
-                ThemeStatus.Visibility = Visibility.Collapsed;
-                RefreshStorageSummary();
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                ThemeStatus.Text = $"Тема применена, но не удалось сохранить выбор: {exception.Message}";
-                ThemeStatus.Visibility = Visibility.Visible;
-            }
-
-            CustomThemesStatus.Text =
-                $"Создан шаблон «{Path.GetFileName(filePath)}» и инструкция README.txt. Измените цвета в файле и нажмите «Обновить список».";
-            return filePath;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            CustomThemesStatus.Text = $"Не удалось создать шаблон темы. {exception.Message}";
-            return "";
-        }
-    }
-
-    internal IReadOnlyList<string> ReloadThemesCore()
-    {
-        string previousId = AppTheme.Current.Id;
-        var skipped = AppTheme.ReloadCatalog();
-        var applied = AppTheme.Apply(previousId);
-
-        ThemeSelection.SelectionChanged -= ThemeSelection_SelectionChanged;
-        try
-        {
-            ThemeSelection.ItemsSource = AppTheme.Catalog;
-            ThemeSelection.SelectedItem = applied;
-        }
-        finally
-        {
-            ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
-        }
-
-        ThemeHint.Text = applied.Description;
-        if (!string.Equals(previousId, applied.Id, StringComparison.OrdinalIgnoreCase))
-        {
-            try
-            {
-                EditorPreferences.SaveThemeId(applied.Id);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                ThemeStatus.Text = $"Не удалось сохранить тему по умолчанию: {exception.Message}";
-                ThemeStatus.Visibility = Visibility.Visible;
-            }
-        }
-
-        int customCount = AppTheme.Catalog.Count - AppTheme.BuiltInCatalog.Count;
-        CustomThemesStatus.Text = skipped.Count == 0
-            ? $"Список обновлён. Своих тем: {customCount}."
-            : $"Список обновлён. Своих тем: {customCount}. Пропущено из-за ошибки JSON: {string.Join(", ", skipped)}.";
-        return skipped;
+        CustomThemesStatus.Text = message;
+        CustomThemesStatus.Visibility = string.IsNullOrWhiteSpace(message)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     private void ModelSelection_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -518,12 +816,11 @@ public partial class EditorSettingsWindow : Window
         RefreshModelRows();
 
         var defaultTheme = AppTheme.Apply(AppTheme.Default.Id);
-        ThemeSelection.SelectionChanged -= ThemeSelection_SelectionChanged;
-        ThemeSelection.ItemsSource = AppTheme.Catalog;
-        ThemeSelection.SelectedItem = defaultTheme;
-        ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
+        SyncThemeComboSelection(defaultTheme);
         ThemeHint.Text = defaultTheme.Description;
         ThemeStatus.Visibility = Visibility.Collapsed;
+        SetCustomThemesStatus("");
+        SyncCustomThemeEditor(animateReveal: false);
     }
 
     internal bool ResetSettingsCore()

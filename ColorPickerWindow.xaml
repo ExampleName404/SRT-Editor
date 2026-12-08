@@ -1,0 +1,184 @@
+<Window x:Class="SrtEditor.ColorPickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Выбор цвета" Icon="Assets/SrtEditor.ico"
+        Width="356" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
+        FontFamily="{StaticResource UiFont}" FontSize="13.5"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True">
+    <Grid Margin="18,14,18,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock x:Name="TitleLabel" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Нажмите или перетащите маркер — изменения сразу видны в интерфейсе"
+                       Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+        </StackPanel>
+
+        <!-- 2D Saturation / Value square -->
+        <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="11"
+                Margin="0,0,0,10" Background="Transparent">
+            <Border CornerRadius="10" ClipToBounds="True">
+                <Grid x:Name="SvPicker" Height="156" Cursor="Cross" Background="Transparent"
+                      MouseLeftButtonDown="SvPicker_MouseLeftButtonDown"
+                      MouseMove="SvPicker_MouseMove"
+                      MouseLeftButtonUp="SvPicker_MouseLeftButtonUp"
+                      LostMouseCapture="Picker_LostMouseCapture"
+                      SizeChanged="Picker_SizeChanged"
+                      AutomationProperties.Name="Область выбора насыщенности и яркости">
+                    <Border x:Name="SvHueBackdrop" IsHitTestVisible="False" />
+                    <Border IsHitTestVisible="False">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Border IsHitTestVisible="False">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#00000000" Offset="0" />
+                                <GradientStop Color="#FF000000" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Canvas IsHitTestVisible="False">
+                        <Border x:Name="SvReticle" Width="14" Height="14" CornerRadius="7"
+                                BorderBrush="#FFFFFFFF" BorderThickness="2" Background="Transparent">
+                            <Border BorderBrush="#CC000000" BorderThickness="1" CornerRadius="6" />
+                        </Border>
+                    </Canvas>
+                </Grid>
+            </Border>
+        </Border>
+
+        <!-- Hue bar -->
+        <Grid Grid.Row="2" x:Name="HuePicker" Height="20" Cursor="Hand" Margin="0,0,0,8" Background="Transparent"
+              MouseLeftButtonDown="HuePicker_MouseLeftButtonDown"
+              MouseMove="HuePicker_MouseMove"
+              MouseLeftButtonUp="HuePicker_MouseLeftButtonUp"
+              LostMouseCapture="Picker_LostMouseCapture"
+              SizeChanged="Picker_SizeChanged"
+              AutomationProperties.Name="Шкала оттенка">
+            <Border Height="14" VerticalAlignment="Center" CornerRadius="7"
+                    BorderBrush="{DynamicResource Line}" BorderThickness="1" IsHitTestVisible="False">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#FFFF0000" Offset="0.000" />
+                        <GradientStop Color="#FFFFFF00" Offset="0.167" />
+                        <GradientStop Color="#FF00FF00" Offset="0.333" />
+                        <GradientStop Color="#FF00FFFF" Offset="0.500" />
+                        <GradientStop Color="#FF0000FF" Offset="0.667" />
+                        <GradientStop Color="#FFFF00FF" Offset="0.833" />
+                        <GradientStop Color="#FFFF0000" Offset="1.000" />
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+            <Canvas IsHitTestVisible="False">
+                <Border x:Name="HueThumb" Width="12" Height="18" CornerRadius="6"
+                        BorderBrush="#FFFFFFFF" BorderThickness="2" Background="#22000000">
+                    <Border BorderBrush="#B3000000" BorderThickness="1" CornerRadius="5" />
+                </Border>
+            </Canvas>
+        </Grid>
+
+        <!-- Alpha bar -->
+        <Grid Grid.Row="3" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="46" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="AlphaPicker" Height="20" Cursor="Hand" Background="Transparent"
+                  MouseLeftButtonDown="AlphaPicker_MouseLeftButtonDown"
+                  MouseMove="AlphaPicker_MouseMove"
+                  MouseLeftButtonUp="AlphaPicker_MouseLeftButtonUp"
+                  LostMouseCapture="Picker_LostMouseCapture"
+                  SizeChanged="Picker_SizeChanged"
+                  AutomationProperties.Name="Шкала прозрачности">
+                <Border Height="14" VerticalAlignment="Center" CornerRadius="7"
+                        BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                        Background="{StaticResource ColorCheckerboardBrush}"
+                        ClipToBounds="True" IsHitTestVisible="False">
+                    <Border x:Name="AlphaGradientBorder" CornerRadius="6" />
+                </Border>
+                <Canvas IsHitTestVisible="False">
+                    <Border x:Name="AlphaThumb" Width="12" Height="18" CornerRadius="6"
+                            BorderBrush="#FFFFFFFF" BorderThickness="2" Background="#22000000">
+                        <Border BorderBrush="#B3000000" BorderThickness="1" CornerRadius="5" />
+                    </Border>
+                </Canvas>
+            </Grid>
+            <TextBlock x:Name="AlphaPercentText" Grid.Column="1" VerticalAlignment="Center"
+                       HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}"
+                       FontSize="12" Foreground="{DynamicResource Muted}" />
+        </Grid>
+
+        <!-- Quick Swatches -->
+        <StackPanel Grid.Row="4" Margin="0,0,0,12">
+            <TextBlock Text="Быстрые оттенки" Style="{StaticResource Caption}" Margin="0,0,0,5" />
+            <UniformGrid x:Name="QuickSwatchesPanel" Columns="10" />
+        </StackPanel>
+
+        <!-- Before / After Swatch + Hex Input + RGB -->
+        <Grid Grid.Row="5" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Width="64" Height="32" CornerRadius="9" BorderBrush="{DynamicResource Line}"
+                    BorderThickness="1" Background="{StaticResource ColorCheckerboardBrush}"
+                    ClipToBounds="True" Margin="0,0,12,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="OriginalSwatchButton" Grid.Column="0" Click="OriginalSwatch_Click"
+                            OverridesDefaultStyle="True" Cursor="Hand"
+                            ToolTip="Нажмите, чтобы вернуть исходный цвет">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}" />
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <Border x:Name="CurrentSwatchFill" Grid.Column="1" IsHitTestVisible="False" />
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <DockPanel>
+                    <TextBlock Text="HEX" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox x:Name="HexInput" FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                             Padding="8,4" TextChanged="HexInput_TextChanged" LostFocus="HexInput_LostFocus"
+                             AutomationProperties.Name="HEX-код цвета" />
+                </DockPanel>
+                <TextBlock x:Name="RgbReadout" Style="{StaticResource Caption}" FontFamily="{StaticResource MonoFont}"
+                           FontSize="11.5" Margin="0,4,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Action Buttons -->
+        <DockPanel Grid.Row="6">
+            <Button x:Name="ResetToBaseButton" DockPanel.Dock="Left" Content="К базе"
+                    Click="ResetToBase_Click"
+                    ToolTip="Сбросить этот элемент к значению выбранной базовой палитры" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Отмена" IsCancel="True" Margin="0,0,8,0" />
+                <Button Content="Готово" Style="{StaticResource PrimaryButton}" IsDefault="True"
+                        Click="Accept_Click" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>
