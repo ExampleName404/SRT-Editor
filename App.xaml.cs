@@ -8,6 +8,7 @@ public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        AppTheme.SetGlassTransparency(EditorPreferences.ReadGlassTransparency(), applyIfActive: false);
         AppTheme.Apply(EditorPreferences.ReadThemeId());
         ShiftToolTip.EnsureRegistered();
         DispatcherUnhandledException += OnDispatcherUnhandledException;

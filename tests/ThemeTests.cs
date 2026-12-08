@@ -16,6 +16,7 @@ internal static class ThemeTests
         {
             AllThemeDictionariesHaveMatchingFrozenTokens();
             LiveThemeSwitchingUpdatesWindowsDiffAndWaveform();
+            LiquidGlassTransparencyScalesFrozenBrushesAndPersists();
             CustomizableThemeLiveEditorAndColorPickerWork();
         }
         finally
@@ -26,6 +27,7 @@ internal static class ThemeTests
                 catch (IOException) { }
             }
             EditorPreferences.Reset();
+            AppTheme.SetGlassTransparency(EditorPreferences.DefaultGlassTransparency, applyIfActive: false);
             AppTheme.ReloadCatalog();
             AppTheme.Apply(AppTheme.Default.Id);
         }
@@ -376,6 +378,93 @@ internal static class ThemeTests
                 File.Delete(brokenPath);
             editor.New();
             window.Close();
+        }
+    }
+
+    private static void LiquidGlassTransparencyScalesFrozenBrushesAndPersists()
+    {
+        var editor = new EditorViewModel(new VersionStore(Path.Combine(AppPaths.DataDirectory, "unused-glass")));
+        EditorSettingsWindow? settings = null;
+
+        try
+        {
+            AppTheme.SetGlassTransparency(EditorPreferences.DefaultGlassTransparency, applyIfActive: false);
+            AppTheme.Apply(AppTheme.LiquidGlass.Id);
+
+            settings = new EditorSettingsWindow(editor);
+            var settingsTabs = (TabControl)settings.FindName("SettingsTabs");
+            settingsTabs.SelectedItem = settings.FindName("InterfaceTab");
+            var settingsContent = (FrameworkElement)settings.Content;
+            settingsContent.Measure(new Size(660, 620));
+            settingsContent.Arrange(new Rect(0, 0, 660, 620));
+            settingsContent.UpdateLayout();
+
+            var opacityPanel = (Border)settings.FindName("LiquidGlassOpacityPanel");
+            var valueText = (TextBlock)settings.FindName("GlassTransparencyValueText");
+            var themeCombo = (ComboBox)settings.FindName("ThemeSelection");
+
+            Check.True(opacityPanel.Visibility == Visibility.Visible && valueText.Text == "50%",
+                "LiquidGlassOpacityPanel is visible on Liquid Glass with default 50% transparency.");
+
+            themeCombo.SelectedItem = AppTheme.WarmSlate;
+            Check.True(opacityPanel.Visibility == Visibility.Collapsed,
+                "LiquidGlassOpacityPanel hides when switching away from Liquid Glass.");
+
+            themeCombo.SelectedItem = AppTheme.LiquidGlass;
+            Check.True(opacityPanel.Visibility == Visibility.Visible,
+                "LiquidGlassOpacityPanel reappears when returning to Liquid Glass.");
+
+            // 0% transparency -> solid opaque surfaces while frozen and 1 merged dictionary
+            settings.SetGlassTransparencyCore(0.0);
+            var backdrop0 = (LinearGradientBrush)Application.Current.FindResource("GlassWindowBackdrop");
+            var surface0 = (LinearGradientBrush)Application.Current.FindResource("Surface");
+            var field0 = (SolidColorBrush)Application.Current.FindResource("Field");
+            var card0 = (SolidColorBrush)Application.Current.FindResource("Card");
+            Check.True(backdrop0.IsFrozen && surface0.IsFrozen && field0.IsFrozen && card0.IsFrozen &&
+                       backdrop0.GradientStops[0].Color.A == 255 &&
+                       surface0.GradientStops[0].Color.A == 255 &&
+                       field0.Color.A == 255 &&
+                       card0.Color.A == 255 &&
+                       Math.Abs(EditorPreferences.ReadGlassTransparency() - 0.0) < 0.001 &&
+                       valueText.Text == "0%" &&
+                       Application.Current.Resources.MergedDictionaries.Count(AppTheme.IsThemeDictionary) == 1,
+                "Setting 0% Liquid Glass transparency produces solid opaque frozen brushes and persists 0.0.");
+
+            // 100% transparency -> airy backdrop/surfaces while keeping popup menu readable
+            settings.SetGlassTransparencyCore(1.0);
+            var backdrop100 = (LinearGradientBrush)Application.Current.FindResource("GlassWindowBackdrop");
+            var surface100 = (LinearGradientBrush)Application.Current.FindResource("Surface");
+            var field100 = (SolidColorBrush)Application.Current.FindResource("Field");
+            var popup100 = (SolidColorBrush)Application.Current.FindResource("GlassPopupSurface");
+            Check.True(backdrop100.IsFrozen && surface100.IsFrozen && field100.IsFrozen && popup100.IsFrozen &&
+                       backdrop100.GradientStops[0].Color.A < 60 &&
+                       surface100.GradientStops[0].Color.A < 90 &&
+                       field100.Color.A >= 70 &&
+                       popup100.Color.A >= 195 &&
+                       Math.Abs(EditorPreferences.ReadGlassTransparency() - 1.0) < 0.001 &&
+                       valueText.Text == "100%",
+                "Setting 100% Liquid Glass transparency makes glass airy while keeping fields and popups legible.");
+
+            // Reset back to 50% restores original XAML Liquid Glass dictionary
+            settings.SetGlassTransparencyCore(0.5);
+            var restoredSources = Application.Current.Resources.MergedDictionaries
+                .Select(d => d.Source?.OriginalString ?? "")
+                .ToArray();
+            Check.True(restoredSources.Any(s => s.Contains(AppTheme.LiquidGlass.ResourceFile, StringComparison.OrdinalIgnoreCase)) &&
+                       valueText.Text == "50%",
+                "Restoring 50% Liquid Glass transparency switches cleanly back to the built-in Theme.LiquidGlass.xaml.");
+
+            // ResetSettingsCore clears custom transparency back to default 50%
+            settings.SetGlassTransparencyCore(0.9);
+            Check.True(settings.ResetSettingsCore() &&
+                       Math.Abs(AppTheme.GlassTransparency - EditorPreferences.DefaultGlassTransparency) < 0.001,
+                "ResetSettingsCore reverts Liquid Glass transparency to default 50%.");
+        }
+        finally
+        {
+            settings?.Close();
+            AppTheme.SetGlassTransparency(EditorPreferences.DefaultGlassTransparency, applyIfActive: false);
+            AppTheme.Apply(AppTheme.Default.Id);
         }
     }
 

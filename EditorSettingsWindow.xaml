@@ -88,40 +88,84 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
                     <StackPanel Margin="0,0,4,0">
                         <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
-                                BorderThickness="1" CornerRadius="18" Padding="16,14">
+                                BorderThickness="1" CornerRadius="18" Padding="16,14" Margin="0,0,0,10">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,6">
-                                    <Button x:Name="OpenDataFolderButton" DockPanel.Dock="Right" Content="Локальные файлы"
-                                            Style="{StaticResource PrimaryButton}" Click="OpenDataFolder_Click"
-                                            Padding="12,5" Margin="10,0,0,0" VerticalAlignment="Center"
-                                            ToolTip="Открыть локальную папку данных приложения в Проводнике (AppData\Local\SRT Editor)"
-                                            AutomationProperties.Name="Посмотреть локальные файлы" />
-                                    <StackPanel>
-                                        <TextBlock Text="Локальные файлы и кэш" Style="{StaticResource SectionTitle}" />
-                                        <TextBlock Text="Настройки, история версий, модели Whisper и журнал сбоев хранятся в AppData, не рядом с программой."
-                                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                    </StackPanel>
-                                </DockPanel>
+                                <TextBlock Text="Локальные файлы и кэш" Style="{StaticResource SectionTitle}" />
+                                <TextBlock Text="Настройки, история версий, модели Whisper и журнал сбоев хранятся в AppData, не рядом с программой."
+                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,8" />
                                 <TextBox x:Name="CacheFolder" IsReadOnly="True" TextWrapping="Wrap"
-                                         FontFamily="{StaticResource MonoFont}" FontSize="12.5" Margin="0,4,0,0"
+                                         FontFamily="{StaticResource MonoFont}" FontSize="12.5"
                                          AutomationProperties.Name="Папка локальных файлов приложения" />
-                                <TextBlock x:Name="StorageSummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,8,0,0" />
-                                <TextBlock x:Name="CacheStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,4,0,0" />
-                                <WrapPanel Margin="0,10,0,0">
-                                    <Button x:Name="ClearHistoryButton" Content="Очистить историю…" Click="Clear_Click"
-                                            Style="{StaticResource DestructiveButton}" Margin="0,0,8,6"
-                                            ToolTip="Удалить все сохранённые снимки версий SRT" />
-                                    <Button x:Name="ClearModelsButton" Content="Очистить модели…" Click="ClearModels_Click"
-                                            Style="{StaticResource DestructiveButton}" Margin="0,0,8,6"
-                                            ToolTip="Удалить скачанные модели Whisper и незавершённые загрузки" />
-                                    <Button x:Name="ResetSettingsButton" Content="Сбросить настройки…" Click="ResetSettings_Click"
-                                            Style="{StaticResource DestructiveButton}" Margin="0,0,8,6"
-                                            ToolTip="Удалить settings.json и вернуть параметры редактора к исходным значениям" />
-                                    <Button x:Name="ClearAllDataButton" Content="Очистить всё…" Click="ClearAllData_Click"
-                                            Style="{StaticResource DestructiveButton}" Margin="0,0,0,6"
-                                            ToolTip="Удалить историю, скачанные модели, настройки, журнал сбоев и временные аудиофайлы" />
-                                </WrapPanel>
+                                <Button x:Name="OpenDataFolderButton" Content="Открыть папку локальных файлов"
+                                        Style="{StaticResource PrimaryButton}" Click="OpenDataFolder_Click"
+                                        HorizontalAlignment="Stretch" MinHeight="38" Padding="16,8" FontSize="13.5"
+                                        Margin="0,10,0,0"
+                                        ToolTip="Открыть локальную папку данных приложения в Проводнике (AppData\Local\SRT Editor)"
+                                        AutomationProperties.Name="Посмотреть локальные файлы" />
+                                <TextBlock x:Name="StorageSummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,10,0,0" />
+                                <TextBlock x:Name="CacheStatus" Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="2,4,0,0" />
                             </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="16" Padding="16,12" Margin="0,0,0,8">
+                            <DockPanel>
+                                <Button x:Name="ClearHistoryButton" DockPanel.Dock="Right" Content="Очистить историю…"
+                                        Click="Clear_Click" Style="{StaticResource DestructiveButton}"
+                                        MinWidth="196" MinHeight="38" Padding="16,8" FontSize="13.5"
+                                        Margin="14,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="Удалить все сохранённые снимки версий SRT" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="История версий SRT" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                    <TextBlock x:Name="HistorySummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="16" Padding="16,12" Margin="0,0,0,8">
+                            <DockPanel>
+                                <Button x:Name="ClearModelsButton" DockPanel.Dock="Right" Content="Очистить модели…"
+                                        Click="ClearModels_Click" Style="{StaticResource DestructiveButton}"
+                                        MinWidth="196" MinHeight="38" Padding="16,8" FontSize="13.5"
+                                        Margin="14,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="Удалить скачанные модели Whisper и незавершённые загрузки" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Модели Whisper" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                    <TextBlock x:Name="ModelsSummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource GlassChromeBorder}"
+                                BorderThickness="1" CornerRadius="16" Padding="16,12" Margin="0,0,0,8">
+                            <DockPanel>
+                                <Button x:Name="ResetSettingsButton" DockPanel.Dock="Right" Content="Сбросить настройки…"
+                                        Click="ResetSettings_Click" Style="{StaticResource DestructiveButton}"
+                                        MinWidth="196" MinHeight="38" Padding="16,8" FontSize="13.5"
+                                        Margin="14,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="Удалить settings.json и вернуть параметры редактора к исходным значениям" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Настройки редактора" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                                    <TextBlock x:Name="SettingsSummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource DestructiveGlassRim}"
+                                BorderThickness="1" CornerRadius="16" Padding="16,12">
+                            <DockPanel>
+                                <Button x:Name="ClearAllDataButton" DockPanel.Dock="Right" Content="Очистить всё…"
+                                        Click="ClearAllData_Click" Style="{StaticResource DestructiveButton}"
+                                        MinWidth="196" MinHeight="38" Padding="16,8" FontSize="13.5"
+                                        Margin="14,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="Удалить историю, скачанные модели, настройки, журнал сбоев и временные аудиофайлы" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Полная очистка кэша" FontWeight="SemiBold" Foreground="{DynamicResource DestructiveInk}" />
+                                    <TextBlock x:Name="LogsAndTempSummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
@@ -142,6 +186,36 @@
                                            Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,10,0,0" />
                                 <TextBlock x:Name="ThemeStatus" Foreground="{DynamicResource Error}" FontSize="12"
                                            TextWrapping="Wrap" Visibility="Collapsed" Margin="2,6,0,0" />
+                                <Border x:Name="LiquidGlassOpacityPanel" BorderBrush="{DynamicResource Line}"
+                                        BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,11,0,2"
+                                        Visibility="Collapsed">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <Button x:Name="ResetGlassTransparencyButton" DockPanel.Dock="Right"
+                                                    Content="50%" Click="ResetGlassTransparency_Click"
+                                                    Style="{StaticResource ToolbarGlassButton}"
+                                                    Margin="8,0,0,0" Padding="8,2" MinHeight="22" FontSize="11.5"
+                                                    ToolTip="Вернуть стандартную прозрачность стекла (50%)" />
+                                            <TextBlock x:Name="GlassTransparencyValueText" DockPanel.Dock="Right"
+                                                       FontFamily="{StaticResource MonoFont}" FontSize="12.5"
+                                                       Foreground="{DynamicResource Ink}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Прозрачность стекла" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Ink}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <Slider x:Name="GlassTransparencySlider" Style="{StaticResource AudioSlider}"
+                                                Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                ValueChanged="GlassTransparencySlider_ValueChanged"
+                                                PreviewMouseLeftButtonUp="GlassTransparencySlider_PreviewMouseLeftButtonUp"
+                                                LostMouseCapture="GlassTransparencySlider_LostMouseCapture"
+                                                AutomationProperties.Name="Степень прозрачности Liquid Glass" />
+                                        <DockPanel Margin="2,2,2,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="Прозрачнее"
+                                                       Style="{StaticResource Caption}" FontSize="11.5" />
+                                            <TextBlock Text="Плотнее"
+                                                       Style="{StaticResource Caption}" FontSize="11.5" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
                                 <WrapPanel Margin="0,10,0,0">
                                     <Button x:Name="CustomizeCurrentThemeButton" Content="Настроить цвета…"
                                             Click="CustomizeCurrentTheme_Click" Style="{StaticResource PrimaryButton}"

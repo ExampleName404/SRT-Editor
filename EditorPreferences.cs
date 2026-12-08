@@ -15,6 +15,7 @@ internal readonly record struct MainLayoutPreferences(
 internal static class EditorPreferences
 {
     internal const double DefaultAudioVolume = 0.8;
+    internal const double DefaultGlassTransparency = 0.50;
     internal const double DefaultSubtitlesListRatio = 1.65 / 2.65;
     internal const double DefaultAudioWaveRatio = 1.45 / 2.30;
     internal const double DefaultAudioPanelRatio = 0.24;
@@ -47,6 +48,14 @@ internal static class EditorPreferences
             return Math.Clamp(volume, 0.0, 1.0);
 
         return DefaultAudioVolume;
+    }
+
+    public static double ReadGlassTransparency()
+    {
+        if (TryGetFiniteDouble(ReadSettings()["glassTransparency"], out double transparency))
+            return Math.Clamp(transparency, 0.0, 1.0);
+
+        return DefaultGlassTransparency;
     }
 
     public static WindowBounds? ReadWindowBounds(string key)
@@ -117,6 +126,12 @@ internal static class EditorPreferences
 
     public static void SaveThemeId(string id) =>
         Save(settings => settings["theme"] = id);
+
+    public static void SaveGlassTransparency(double transparency) =>
+        Save(settings => WriteGlassTransparency(settings, transparency));
+
+    public static void TrySaveGlassTransparency(double transparency) =>
+        TrySave(settings => WriteGlassTransparency(settings, transparency));
 
     public static void SaveWhisperModelDirectory(string? directory) =>
         Save(settings =>
@@ -234,6 +249,12 @@ internal static class EditorPreferences
     {
         double clamped = double.IsFinite(volume) ? Math.Clamp(volume, 0.0, 1.0) : DefaultAudioVolume;
         settings["audioVolume"] = Math.Round(clamped, 3);
+    }
+
+    private static void WriteGlassTransparency(JsonObject settings, double transparency)
+    {
+        double clamped = double.IsFinite(transparency) ? Math.Clamp(transparency, 0.0, 1.0) : DefaultGlassTransparency;
+        settings["glassTransparency"] = Math.Round(clamped, 2);
     }
 
     private static void WriteWindowBounds(JsonObject settings, string key, WindowBounds bounds)

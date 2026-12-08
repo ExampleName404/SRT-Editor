@@ -128,11 +128,25 @@ internal static class AppTheme
         new ThemeColorSlot("Error", "Ошибка / удаление", "Акцент и статусы", "Ошибки, пересечения таймингов и опасные действия")
     ]);
 
+    private static readonly IReadOnlyDictionary<string, double> LiquidGlassMinAlpha =
+        new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            ["GlassWindowBackdrop"] = 0.15,
+            ["Surface"] = 0.26,
+            ["GlassDockSurface"] = 0.28,
+            ["Field"] = 0.34,
+            ["Card"] = 0.30,
+            ["GlassPillTrack"] = 0.16,
+            ["GlassPopupSurface"] = 0.80
+        };
+
     private static IReadOnlyList<AppThemeInfo> catalog = BuildInitialCatalog();
 
     public static IReadOnlyList<AppThemeInfo> Catalog => catalog;
 
     public static AppThemeInfo Current { get; private set; } = Default;
+
+    public static double GlassTransparency { get; private set; } = EditorPreferences.DefaultGlassTransparency;
 
     public static event Action<AppThemeInfo>? Changed;
 
@@ -408,7 +422,16 @@ internal static class AppTheme
     public static ResourceDictionary LoadDictionary(AppThemeInfo theme)
     {
         if (!theme.IsCustom)
-            return LoadBuiltInDictionary(theme);
+        {
+            var builtIn = LoadBuiltInDictionary(theme);
+            if (theme == LiquidGlass &&
+                Math.Abs(GlassTransparency - EditorPreferences.DefaultGlassTransparency) >= 0.001)
+            {
+                return BuildScaledLiquidGlassDictionary(builtIn, GlassTransparency);
+            }
+
+            return builtIn;
+        }
 
         if (theme.CustomFilePath is not { } filePath ||
             !TryParseCustomThemeFile(filePath, out _, out _))
@@ -420,6 +443,91 @@ internal static class AppTheme
 
         var data = LoadCustomData(theme, Default);
         return BuildCustomDictionary(data, theme.Id);
+    }
+
+    public static void SetGlassTransparency(double transparency, bool applyIfActive = true)
+    {
+        double clamped = double.IsFinite(transparency)
+            ? Math.Clamp(transparency, 0.0, 1.0)
+            : EditorPreferences.DefaultGlassTransparency;
+        GlassTransparency = Math.Round(clamped, 2);
+
+        if (applyIfActive && Current == LiquidGlass)
+            InstallMergedThemeDictionary(LoadDictionary(LiquidGlass));
+    }
+
+    internal static byte ScaleGlassAlpha(byte baseAlpha, double minAlphaAtMaxTransparency, double transparency)
+    {
+        double t = Math.Clamp(transparency, 0.0, 1.0);
+        double baseRatio = baseAlpha / 255.0;
+        double scaledRatio;
+
+        if (t <= EditorPreferences.DefaultGlassTransparency)
+        {
+            double factor = t / EditorPreferences.DefaultGlassTransparency;
+            scaledRatio = 1.0 + (baseRatio - 1.0) * factor;
+        }
+        else
+        {
+            double minRatio = Math.Min(baseRatio, minAlphaAtMaxTransparency);
+            double factor = (t - EditorPreferences.DefaultGlassTransparency) / (1.0 - EditorPreferences.DefaultGlassTransparency);
+            scaledRatio = baseRatio + (minRatio - baseRatio) * factor;
+        }
+
+        return (byte)Math.Clamp((int)Math.Round(scaledRatio * 255.0), 0, 255);
+    }
+
+    private static ResourceDictionary BuildScaledLiquidGlassDictionary(ResourceDictionary baseDict, double transparency)
+    {
+        var scaled = new ResourceDictionary();
+        foreach (DictionaryEntry entry in baseDict)
+            scaled[entry.Key] = entry.Value;
+
+        foreach (var kv in LiquidGlassMinAlpha)
+        {
+            if (ScaleBrushAlpha(baseDict[kv.Key], kv.Value, transparency) is { } scaledBrush)
+                scaled[kv.Key] = scaledBrush;
+        }
+
+        scaled[ThemeMarkerKey] = LiquidGlass.Id;
+        return scaled;
+    }
+
+    private static Brush? ScaleBrushAlpha(object? resource, double minAlphaAtMaxTransparency, double transparency)
+    {
+        switch (resource)
+        {
+            case SolidColorBrush solid:
+            {
+                Color c = solid.Color;
+                byte a = ScaleGlassAlpha(c.A, minAlphaAtMaxTransparency, transparency);
+                var copy = new SolidColorBrush(Color.FromArgb(a, c.R, c.G, c.B)) { Opacity = solid.Opacity };
+                copy.Freeze();
+                return copy;
+            }
+            case LinearGradientBrush linear:
+            {
+                var copy = new LinearGradientBrush
+                {
+                    StartPoint = linear.StartPoint,
+                    EndPoint = linear.EndPoint,
+                    MappingMode = linear.MappingMode,
+                    SpreadMethod = linear.SpreadMethod,
+                    ColorInterpolationMode = linear.ColorInterpolationMode,
+                    Opacity = linear.Opacity
+                };
+                foreach (var stop in linear.GradientStops)
+                {
+                    Color c = stop.Color;
+                    byte a = ScaleGlassAlpha(c.A, minAlphaAtMaxTransparency, transparency);
+                    copy.GradientStops.Add(new GradientStop(Color.FromArgb(a, c.R, c.G, c.B), stop.Offset));
+                }
+                copy.Freeze();
+                return copy;
+            }
+            default:
+                return null;
+        }
     }
 
     public static AppThemeInfo Apply(string? themeId)

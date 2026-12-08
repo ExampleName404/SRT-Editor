@@ -7,16 +7,20 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Navigation;
+using System.Windows.Threading;
 
 namespace SrtEditor;
 
 public partial class EditorSettingsWindow : Window
 {
     private readonly EditorViewModel editor;
+    private readonly DispatcherTimer glassSaveTimer;
     private CancellationTokenSource? modelOperation;
     private bool closeAfterModelOperation;
     private bool settingsWereReset;
     private bool suppressCustomControls;
+    private bool suppressGlassSlider;
+    private bool glassTransparencyDirty;
 
     internal bool SettingsWereReset => settingsWereReset;
 
@@ -51,6 +55,8 @@ public partial class EditorSettingsWindow : Window
     internal EditorSettingsWindow(EditorViewModel editor)
     {
         this.editor = editor;
+        glassSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+        glassSaveTimer.Tick += (_, _) => FlushGlassTransparencySave();
         InitializeComponent();
         LiquidGlassWindow.Apply(this);
         WindowPlacement.Attach(this, WindowPlacement.SettingsKey, allowResize: true, shouldSave: () => !settingsWereReset);
@@ -63,6 +69,7 @@ public partial class EditorSettingsWindow : Window
         ThemeSelection.SelectionChanged += ThemeSelection_SelectionChanged;
         CustomBaseSelection.ItemsSource = AppTheme.BuiltInCatalog;
         CustomBaseSelection.SelectionChanged += CustomBaseSelection_SelectionChanged;
+        SyncGlassTransparencyUi(animateReveal: false);
         SyncCustomThemeEditor(animateReveal: false);
         CacheFolder.Text = AppPaths.DataDirectory;
         ModelSelection.ItemsSource = WhisperModel.Catalog;
@@ -108,6 +115,7 @@ public partial class EditorSettingsWindow : Window
         SyncThemeComboSelection(applied);
         ThemeHint.Text = applied.Description;
         SaveSelectedThemePreference(applied);
+        SyncGlassTransparencyUi(animateReveal: applied == AppTheme.LiquidGlass);
         SyncCustomThemeEditor(animateReveal: !wasCustom && applied.IsCustom);
     }
 
@@ -157,6 +165,7 @@ public partial class EditorSettingsWindow : Window
             SyncThemeComboSelection(applied);
             ThemeHint.Text = applied.Description;
             SaveSelectedThemePreference(applied);
+            SyncGlassTransparencyUi(animateReveal: false);
             SyncCustomThemeEditor(animateReveal: true);
             SetCustomThemesStatus("");
         }
@@ -325,6 +334,7 @@ public partial class EditorSettingsWindow : Window
 
         SyncThemeComboSelection(applied);
         ThemeHint.Text = applied.Description;
+        SyncGlassTransparencyUi(animateReveal: false);
         SyncCustomThemeEditor(animateReveal: false);
 
         if (!string.Equals(previousId, applied.Id, StringComparison.OrdinalIgnoreCase))
@@ -472,6 +482,93 @@ public partial class EditorSettingsWindow : Window
         }
     }
 
+    internal void SetGlassTransparencyCore(double transparency)
+    {
+        glassSaveTimer.Stop();
+        glassTransparencyDirty = false;
+        AppTheme.SetGlassTransparency(transparency);
+        try
+        {
+            EditorPreferences.SaveGlassTransparency(AppTheme.GlassTransparency);
+            settingsWereReset = false;
+            ThemeStatus.Visibility = Visibility.Collapsed;
+            RefreshStorageSummary();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            ThemeStatus.Text = $"Прозрачность применена, но не удалось сохранить выбор: {exception.Message}";
+            ThemeStatus.Visibility = Visibility.Visible;
+        }
+        SyncGlassTransparencyUi(animateReveal: false);
+    }
+
+    private void GlassTransparencySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (suppressGlassSlider)
+            return;
+
+        double normalized = Math.Clamp(GlassTransparencySlider.Value / 100.0, 0.0, 1.0);
+        AppTheme.SetGlassTransparency(normalized);
+        UpdateGlassTransparencyLabels(AppTheme.GlassTransparency);
+        glassTransparencyDirty = true;
+        settingsWereReset = false;
+        glassSaveTimer.Stop();
+        glassSaveTimer.Start();
+    }
+
+    private void GlassTransparencySlider_PreviewMouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+        FlushGlassTransparencySave();
+
+    private void GlassTransparencySlider_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e) =>
+        FlushGlassTransparencySave();
+
+    private void ResetGlassTransparency_Click(object sender, RoutedEventArgs e) =>
+        SetGlassTransparencyCore(EditorPreferences.DefaultGlassTransparency);
+
+    private void FlushGlassTransparencySave()
+    {
+        glassSaveTimer.Stop();
+        if (!glassTransparencyDirty || settingsWereReset)
+            return;
+
+        glassTransparencyDirty = false;
+        EditorPreferences.TrySaveGlassTransparency(AppTheme.GlassTransparency);
+        RefreshStorageSummary();
+    }
+
+    private void SyncGlassTransparencyUi(bool animateReveal)
+    {
+        bool show = AppTheme.Current == AppTheme.LiquidGlass;
+        bool wasCollapsed = LiquidGlassOpacityPanel.Visibility != Visibility.Visible;
+        LiquidGlassOpacityPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
+            return;
+
+        suppressGlassSlider = true;
+        try
+        {
+            GlassTransparencySlider.Value = Math.Round(AppTheme.GlassTransparency * 100.0);
+        }
+        finally
+        {
+            suppressGlassSlider = false;
+        }
+
+        UpdateGlassTransparencyLabels(AppTheme.GlassTransparency);
+
+        if (animateReveal && wasCollapsed && IsLoaded && IsVisible)
+            LiquidGlassWindow.AnimateReveal(LiquidGlassOpacityPanel, offsetY: 6, durationMs: 170, startOpacity: 0.45);
+    }
+
+    private void UpdateGlassTransparencyLabels(double transparency)
+    {
+        int percent = (int)Math.Round(transparency * 100.0);
+        GlassTransparencyValueText.Text = $"{percent}%";
+        ResetGlassTransparencyButton.Visibility = Math.Abs(transparency - EditorPreferences.DefaultGlassTransparency) >= 0.01
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
     private void SetCustomThemesStatus(string message)
     {
         CustomThemesStatus.Text = message;
@@ -523,7 +620,7 @@ public partial class EditorSettingsWindow : Window
     private void OpenDataFolder_Click(object sender, RoutedEventArgs e)
     {
         if (TryOpenFolderInExplorer(AppPaths.DataDirectory, "папку локальных файлов", out string? error))
-            CacheStatus.Text = error;
+            SetCacheStatus(error);
     }
 
     private static bool TryOpenFolderInExplorer(string path, string description, out string error)
@@ -570,11 +667,25 @@ public partial class EditorSettingsWindow : Window
     private void RefreshStorageSummary()
     {
         var summary = AppPaths.ReadSummary(WhisperModel.DirectoryPath);
-        string settingsState = summary.HasSettings ? "сохранены" : "по умолчанию";
+        string settingsShort = summary.HasSettings ? "сохранены" : "по умолчанию";
+        string settingsDetailed = summary.HasSettings ? "сохранены в settings.json" : "по умолчанию";
         StorageSummaryText.Text =
             $"История: {summary.VersionCount} ({AppPaths.FormatBytes(summary.VersionsBytes)}) · " +
             $"Модели: {summary.ModelCount} ({AppPaths.FormatBytes(summary.ModelsBytes)}) · " +
-            $"Настройки: {settingsState} · Временные и логи: {AppPaths.FormatBytes(summary.LogsAndTempBytes)}";
+            $"Настройки: {settingsShort} · Временные и логи: {AppPaths.FormatBytes(summary.LogsAndTempBytes)}";
+        HistorySummaryText.Text = $"Снимков: {summary.VersionCount} · {AppPaths.FormatBytes(summary.VersionsBytes)}";
+        ModelsSummaryText.Text = $"Установлено: {summary.ModelCount} · {AppPaths.FormatBytes(summary.ModelsBytes)}";
+        SettingsSummaryText.Text = $"Состояние: {settingsDetailed}";
+        LogsAndTempSummaryText.Text =
+            $"Удалит историю, модели, настройки, временные файлы и логи ({AppPaths.FormatBytes(summary.LogsAndTempBytes)})";
+    }
+
+    private void SetCacheStatus(string message)
+    {
+        CacheStatus.Text = message;
+        CacheStatus.Visibility = string.IsNullOrWhiteSpace(message)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
     }
 
     private async void ModelAction_Click(object sender, RoutedEventArgs e)
@@ -672,7 +783,10 @@ public partial class EditorSettingsWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (modelOperation is null)
+        {
+            FlushGlassTransparencySave();
             return;
+        }
 
         e.Cancel = true;
         closeAfterModelOperation = true;
@@ -769,13 +883,13 @@ public partial class EditorSettingsWindow : Window
         try
         {
             int count = editor.ClearVersions();
-            CacheStatus.Text = $"Удалено версий: {count}.";
+            SetCacheStatus($"Удалено версий: {count}.");
             RefreshStorageSummary();
             return count;
         }
         catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
         {
-            CacheStatus.Text = $"Не удалось очистить всю историю. {exception.Message}";
+            SetCacheStatus($"Не удалось очистить всю историю. {exception.Message}");
             RefreshStorageSummary();
             return 0;
         }
@@ -787,14 +901,14 @@ public partial class EditorSettingsWindow : Window
         {
             int count = AppPaths.ClearDownloadedModels(WhisperModel.DirectoryPath);
             ModelStatus.Text = count > 0 ? $"Удалено моделей Whisper: {count}." : "Скачанные модели не найдены.";
-            CacheStatus.Text = count > 0 ? $"Удалено моделей Whisper: {count}." : "Скачанные модели отсутствуют.";
+            SetCacheStatus(count > 0 ? $"Удалено моделей Whisper: {count}." : "Скачанные модели отсутствуют.");
             RefreshModelRows();
             RefreshStorageSummary();
             return count;
         }
         catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
         {
-            CacheStatus.Text = $"Не удалось удалить все модели. {exception.Message}";
+            SetCacheStatus($"Не удалось удалить все модели. {exception.Message}");
             RefreshModelRows();
             RefreshStorageSummary();
             return 0;
@@ -803,6 +917,10 @@ public partial class EditorSettingsWindow : Window
 
     private void ResetPreferencesUi()
     {
+        glassSaveTimer.Stop();
+        glassTransparencyDirty = false;
+        AppTheme.SetGlassTransparency(EditorPreferences.DefaultGlassTransparency, applyIfActive: false);
+
         editor.SplitTimeInput = false;
         TimeInputMode.SelectionChanged -= TimeInputMode_SelectionChanged;
         TimeInputMode.SelectedIndex = 0;
@@ -820,6 +938,7 @@ public partial class EditorSettingsWindow : Window
         ThemeHint.Text = defaultTheme.Description;
         ThemeStatus.Visibility = Visibility.Collapsed;
         SetCustomThemesStatus("");
+        SyncGlassTransparencyUi(animateReveal: false);
         SyncCustomThemeEditor(animateReveal: false);
     }
 
@@ -830,13 +949,13 @@ public partial class EditorSettingsWindow : Window
             bool deleted = EditorPreferences.Reset();
             settingsWereReset = true;
             ResetPreferencesUi();
-            CacheStatus.Text = deleted ? "Настройки сброшены к исходным." : "Файл настроек уже отсутствует.";
+            SetCacheStatus(deleted ? "Настройки сброшены к исходным." : "Файл настроек уже отсутствует.");
             RefreshStorageSummary();
             return deleted;
         }
         catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
         {
-            CacheStatus.Text = $"Не удалось сбросить настройки. {exception.Message}";
+            SetCacheStatus($"Не удалось сбросить настройки. {exception.Message}");
             RefreshStorageSummary();
             return false;
         }
@@ -854,14 +973,14 @@ public partial class EditorSettingsWindow : Window
             int tempAudio = AppPaths.ClearTempAudio();
 
             ResetPreferencesUi();
-            CacheStatus.Text =
+            SetCacheStatus(
                 $"Очищено: версий {versions}, моделей {models}, временных файлов {tempAudio}" +
-                $"{(settingsDeleted ? ", настройки сброшены" : "")}{(crashCleared ? ", лог сбоев удалён" : "")}.";
+                $"{(settingsDeleted ? ", настройки сброшены" : "")}{(crashCleared ? ", лог сбоев удалён" : "")}.");
             RefreshStorageSummary();
         }
         catch (Exception exception) when (EditorViewModel.IsCacheError(exception))
         {
-            CacheStatus.Text = $"Не удалось полностью очистить локальные файлы. {exception.Message}";
+            SetCacheStatus($"Не удалось полностью очистить локальные файлы. {exception.Message}");
             RefreshModelRows();
             RefreshStorageSummary();
         }

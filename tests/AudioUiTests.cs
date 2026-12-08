@@ -206,6 +206,8 @@ internal static class AudioUiTests
                 var settings = new EditorSettingsWindow(editor);
                 try
                 {
+                    var settingsTabs = (TabControl)settings.FindName("SettingsTabs");
+                    settingsTabs.SelectedItem = settings.FindName("FilesTab");
                     var content = (FrameworkElement)settings.Content;
                     content.Measure(new Size(640, 760));
                     content.Arrange(new Rect(0, 0, 640, 760));
@@ -218,12 +220,31 @@ internal static class AudioUiTests
                     var clearModels = (Button)settings.FindName("ClearModelsButton");
                     var resetSettings = (Button)settings.FindName("ResetSettingsButton");
                     var clearAll = (Button)settings.FindName("ClearAllDataButton");
+                    var historySummary = (TextBlock)settings.FindName("HistorySummaryText");
+                    var modelsSummary = (TextBlock)settings.FindName("ModelsSummaryText");
+                    var settingsSummary = (TextBlock)settings.FindName("SettingsSummaryText");
+                    var logsSummary = (TextBlock)settings.FindName("LogsAndTempSummaryText");
+
+                    var distinctParents = new[] { openDataButton, clearHistory, clearModels, resetSettings, clearAll }
+                        .Select(b => b.Parent)
+                        .Distinct()
+                        .Count();
 
                     Check.True(cacheFolder.Text == appDataTarget &&
                                openDataButton is not null && openModelsButton is not null &&
                                clearHistory is not null && clearModels is not null &&
-                               resetSettings is not null && clearAll is not null,
-                        "Settings window exposes AppData folder path, local files button, and separate cleanup buttons.");
+                               resetSettings is not null && clearAll is not null &&
+                               !string.IsNullOrWhiteSpace(historySummary.Text) &&
+                               !string.IsNullOrWhiteSpace(modelsSummary.Text) &&
+                               !string.IsNullOrWhiteSpace(settingsSummary.Text) &&
+                               !string.IsNullOrWhiteSpace(logsSummary.Text) &&
+                               distinctParents == 5 &&
+                               openDataButton.ActualHeight >= 34 &&
+                               clearHistory.ActualHeight >= 34 &&
+                               clearModels.ActualHeight >= 34 &&
+                               resetSettings.ActualHeight >= 34 &&
+                               clearAll.ActualHeight >= 34,
+                        "Settings window exposes AppData path, expanded separated action cards, and individual summaries.");
 
                     Check.True(settings.ClearHistoryCore() == 1 &&
                                !File.Exists(Path.Combine(appDataTarget, "versions", "sample.srt-version.json")) &&
