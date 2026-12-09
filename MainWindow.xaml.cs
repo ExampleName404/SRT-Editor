@@ -609,6 +609,7 @@ public partial class MainWindow : Window
             AppUpdater.LaunchApplyScript(staged, Environment.ProcessId, targetExePath);
             closingForUpdate = true;
             Close();
+            Application.Current?.Shutdown();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                                          Win32Exception or InvalidOperationException)

@@ -1940,12 +1940,13 @@ public partial class EditorSettingsWindow : Window
             bool settingsDeleted = EditorPreferences.Reset();
             settingsWereReset = true;
             bool crashCleared = AppPaths.ClearCrashLog();
+            bool updateLogCleared = AppPaths.ClearUpdateLog();
             int tempAudio = AppPaths.ClearTempAudio() + AppPaths.ClearUpdateCache();
 
             ResetPreferencesUi();
             SetCacheStatus(
                 $"Очищено: версий {versions}, моделей {models}, временных файлов {tempAudio}" +
-                $"{(settingsDeleted ? ", настройки сброшены" : "")}{(crashCleared ? ", лог сбоев удалён" : "")}.");
+                $"{(settingsDeleted ? ", настройки сброшены" : "")}{(crashCleared || updateLogCleared ? ", логи удалены" : "")}.");
             RefreshStorageSummary();
         }
         catch (Exception exception) when (EditorViewModel.IsCacheError(exception))

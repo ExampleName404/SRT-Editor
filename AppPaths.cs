@@ -42,6 +42,7 @@ internal static class AppPaths
     public static string ThemesDirectory => Path.Combine(DataDirectory, "themes");
     public static string CrashLogPath => Path.Combine(DataDirectory, "crash.log");
     public static string UpdatesDirectory => Path.Combine(DataDirectory, "updates");
+    public static string UpdateLogPath => Path.Combine(DataDirectory, "update.log");
     public static string TempAudioDirectory => Path.Combine(Path.GetTempPath(), "SrtEditor", "audio");
 
     internal static void SetDataDirectoryForTests(string? path)
@@ -108,6 +109,8 @@ internal static class AppPaths
         var (modelCount, modelsBytes) = MeasureKnownModels(modelsDirectory);
 
         long logsAndTemp = hasCrashLog ? SafeFileLength(CrashLogPath) : 0;
+        if (File.Exists(UpdateLogPath))
+            logsAndTemp += SafeFileLength(UpdateLogPath);
         logsAndTemp += MeasureFiles(TempAudioDirectory, "*").Bytes;
         logsAndTemp += MeasureFiles(UpdatesDirectory, "*").Bytes;
 
@@ -167,6 +170,15 @@ internal static class AppPaths
             return false;
 
         File.Delete(CrashLogPath);
+        return true;
+    }
+
+    internal static bool ClearUpdateLog()
+    {
+        if (!File.Exists(UpdateLogPath))
+            return false;
+
+        File.Delete(UpdateLogPath);
         return true;
     }
 

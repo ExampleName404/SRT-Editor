@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -16,6 +17,7 @@ internal static class AppUpdaterTests
         CheckForUpdatesMockHttp();
         DownloadAndStageUpdate();
         SelfUpdateEligibilityAndCleanup();
+        UpdaterScriptReplacesFileEndToEnd();
     }
 
     private static void VersionParsingAndComparison()
@@ -341,9 +343,10 @@ internal static class AppUpdaterTests
 
             string script = AppUpdater.BuildUpdaterScript();
             Check.True(script.Contains("Wait-Process", StringComparison.Ordinal) &&
+                       script.Contains("GetDirectoryName", StringComparison.Ordinal) &&
                        script.Contains("-LiteralPath", StringComparison.Ordinal) &&
                        script.Contains("Start-Process", StringComparison.Ordinal),
-                "BuildUpdaterScript emits safe Wait-Process, -LiteralPath swap, backup rollback, and relaunch logic.");
+                "BuildUpdaterScript emits Windows PowerShell 5.1-safe Wait-Process, -LiteralPath swap, backup rollback, and relaunch logic.");
 
             AppUpdater.CleanupAfterUpdate(fakeExe);
             Check.True(!File.Exists(backupExe) && !Directory.Exists(AppPaths.UpdatesDirectory),
@@ -352,6 +355,59 @@ internal static class AppUpdaterTests
         finally
         {
             try { Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static void UpdaterScriptReplacesFileEndToEnd()
+    {
+        string tempRoot = Directory.CreateTempSubdirectory("SrtEditor-e2e-").FullName;
+        try
+        {
+            string sourceDir = Path.Combine(tempRoot, "SRT Editor", "обновления");
+            string targetDir = Path.Combine(tempRoot, "Тест [1]", "SRT Editor");
+            Directory.CreateDirectory(sourceDir);
+            Directory.CreateDirectory(targetDir);
+
+            string sourceExe = Path.Combine(sourceDir, "SrtEditor-1.1.99.exe");
+            string targetExe = Path.Combine(targetDir, "SrtEditor.exe");
+            string logPath = Path.Combine(tempRoot, "SRT Editor", "update.log");
+            string scriptPath = Path.Combine(sourceDir, "apply-update-test.ps1");
+
+            File.WriteAllText(sourceExe, "NEW_BUILD", Encoding.ASCII);
+            File.WriteAllText(targetExe, "OLD_BUILD", Encoding.ASCII);
+            File.WriteAllText(scriptPath, AppUpdater.BuildUpdaterScript(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            ProcessStartInfo startInfo = AppUpdater.BuildApplyProcessStartInfo(
+                scriptPath,
+                currentPid: 999999,
+                sourceExe,
+                targetExe,
+                logPath,
+                noRelaunch: true);
+            startInfo.RedirectStandardOutput = true;
+            startInfo.RedirectStandardError = true;
+
+            using Process process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("Failed to launch PowerShell updater test.");
+            string stdout = process.StandardOutput.ReadToEnd();
+            string stderr = process.StandardError.ReadToEnd();
+            bool exited = process.WaitForExit(15000);
+
+            Check.True(exited && process.ExitCode == 0 && string.IsNullOrWhiteSpace(stderr),
+                $"Updater PowerShell script executes cleanly without errors (exit={(exited ? process.ExitCode : -1)}, err='{stderr.Trim()}', out='{stdout.Trim()}').");
+            Check.True(File.ReadAllText(targetExe, Encoding.ASCII) == "NEW_BUILD" &&
+                       !File.Exists(sourceExe) &&
+                       !File.Exists(targetExe + ".old") &&
+                       !File.Exists(targetExe + ".new") &&
+                       !File.Exists(scriptPath) &&
+                       !File.Exists(logPath),
+                "Updater PowerShell script replaces the target executable even with spaces, Cyrillic, and brackets in paths and cleans up all temporary files.");
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }

@@ -524,52 +524,99 @@ internal static class AppUpdater
         param(
             [int]$ParentPid,
             [string]$SourceExe,
-            [string]$TargetExe
+            [string]$TargetExe,
+            [string]$LogPath = '',
+            [switch]$NoRelaunch
         )
         $ErrorActionPreference = 'Stop'
         $backupExe = "$TargetExe.old"
-        $targetDir = Split-Path -LiteralPath $TargetExe -Parent
-
-        Wait-Process -Id $ParentPid -Timeout 30 -ErrorAction SilentlyContinue
-
+        $stagedExe = "$TargetExe.new"
+        $targetDir = [System.IO.Path]::GetDirectoryName($TargetExe)
         $replaced = $false
-        for ($attempt = 0; $attempt -lt 75; $attempt++) {
+        $lastError = ''
+
+        try {
             try {
-                if (Test-Path -LiteralPath $backupExe) {
-                    Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
-                }
-                if (Test-Path -LiteralPath $TargetExe) {
-                    Move-Item -LiteralPath $TargetExe -Destination $backupExe -Force
-                }
-                Move-Item -LiteralPath $SourceExe -Destination $TargetExe -Force
-                $replaced = $true
-                break
+                Wait-Process -Id $ParentPid -Timeout 30 -ErrorAction SilentlyContinue
             }
             catch {
-                if (-not (Test-Path -LiteralPath $TargetExe) -and (Test-Path -LiteralPath $backupExe)) {
-                    try { Move-Item -LiteralPath $backupExe -Destination $TargetExe -Force -ErrorAction SilentlyContinue } catch {}
+            }
+
+            for ($attempt = 0; $attempt -lt 75; $attempt++) {
+                try {
+                    if (Test-Path -LiteralPath $backupExe) {
+                        Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
+                    }
+                    if (Test-Path -LiteralPath $stagedExe) {
+                        Remove-Item -LiteralPath $stagedExe -Force -ErrorAction SilentlyContinue
+                    }
+
+                    Copy-Item -LiteralPath $SourceExe -Destination $stagedExe -Force
+                    if (Test-Path -LiteralPath $TargetExe) {
+                        Move-Item -LiteralPath $TargetExe -Destination $backupExe -Force
+                    }
+                    Move-Item -LiteralPath $stagedExe -Destination $TargetExe -Force
+                    $replaced = $true
+                    break
                 }
-                Start-Sleep -Milliseconds 200
+                catch {
+                    $lastError = $_.Exception.Message
+                    if (-not (Test-Path -LiteralPath $TargetExe) -and (Test-Path -LiteralPath $backupExe)) {
+                        try { Move-Item -LiteralPath $backupExe -Destination $TargetExe -Force -ErrorAction SilentlyContinue } catch {}
+                    }
+                    if (Test-Path -LiteralPath $stagedExe) {
+                        Remove-Item -LiteralPath $stagedExe -Force -ErrorAction SilentlyContinue
+                    }
+                    Start-Sleep -Milliseconds 200
+                }
+            }
+
+            if ($replaced) {
+                Remove-Item -LiteralPath $SourceExe -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
+                if (-not [string]::IsNullOrWhiteSpace($LogPath) -and (Test-Path -LiteralPath $LogPath)) {
+                    Remove-Item -LiteralPath $LogPath -Force -ErrorAction SilentlyContinue
+                }
+                if (-not $NoRelaunch) {
+                    if ([string]::IsNullOrEmpty($targetDir)) {
+                        Start-Process -FilePath $TargetExe
+                    }
+                    else {
+                        Start-Process -FilePath $TargetExe -WorkingDirectory $targetDir
+                    }
+                }
+            }
+        }
+        catch {
+            $lastError = $_.Exception.Message
+        }
+
+        if (-not $replaced -and -not [string]::IsNullOrWhiteSpace($LogPath)) {
+            try {
+                $logDir = [System.IO.Path]::GetDirectoryName($LogPath)
+                if (-not [string]::IsNullOrEmpty($logDir) -and -not (Test-Path -LiteralPath $logDir)) {
+                    [System.IO.Directory]::CreateDirectory($logDir) | Out-Null
+                }
+                $entry = "[{0}] Update replace failed ({1} -> {2}): {3}`r`n" -f ([DateTimeOffset]::Now.ToString('O')), $SourceExe, $TargetExe, $lastError
+                [System.IO.File]::AppendAllText($LogPath, $entry, [System.Text.UTF8Encoding]::new($false))
+            }
+            catch {
             }
         }
 
-        if ($replaced) {
-            Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
-            Start-Process -FilePath $TargetExe -WorkingDirectory $targetDir
+        if (-not [string]::IsNullOrEmpty($PSCommandPath)) {
+            Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
         }
-
-        Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
         """;
 
-    internal static void LaunchApplyScript(StagedAppUpdate staged, int currentPid, string targetExePath)
+    internal static ProcessStartInfo BuildApplyProcessStartInfo(
+        string scriptPath,
+        int currentPid,
+        string sourceExePath,
+        string targetExePath,
+        string logPath,
+        bool noRelaunch = false)
     {
-        if (!File.Exists(staged.StagedExecutablePath))
-            throw new FileNotFoundException("Подготовленный файл обновления не найден.", staged.StagedExecutablePath);
-
-        Directory.CreateDirectory(AppPaths.UpdatesDirectory);
-        string scriptPath = Path.Combine(AppPaths.UpdatesDirectory, $"apply-update-{Guid.NewGuid():N}.ps1");
-        File.WriteAllText(scriptPath, BuildUpdaterScript(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-
         string powershellPath = ResolvePowerShellExecutable();
         var startInfo = new ProcessStartInfo(powershellPath)
         {
@@ -588,9 +635,31 @@ internal static class AppUpdater
         startInfo.ArgumentList.Add("-ParentPid");
         startInfo.ArgumentList.Add(currentPid.ToString(System.Globalization.CultureInfo.InvariantCulture));
         startInfo.ArgumentList.Add("-SourceExe");
-        startInfo.ArgumentList.Add(staged.StagedExecutablePath);
+        startInfo.ArgumentList.Add(sourceExePath);
         startInfo.ArgumentList.Add("-TargetExe");
         startInfo.ArgumentList.Add(targetExePath);
+        startInfo.ArgumentList.Add("-LogPath");
+        startInfo.ArgumentList.Add(logPath);
+        if (noRelaunch)
+            startInfo.ArgumentList.Add("-NoRelaunch");
+        return startInfo;
+    }
+
+    internal static void LaunchApplyScript(StagedAppUpdate staged, int currentPid, string targetExePath)
+    {
+        if (!File.Exists(staged.StagedExecutablePath))
+            throw new FileNotFoundException("Подготовленный файл обновления не найден.", staged.StagedExecutablePath);
+
+        Directory.CreateDirectory(AppPaths.UpdatesDirectory);
+        string scriptPath = Path.Combine(AppPaths.UpdatesDirectory, $"apply-update-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(scriptPath, BuildUpdaterScript(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        ProcessStartInfo startInfo = BuildApplyProcessStartInfo(
+            scriptPath,
+            currentPid,
+            staged.StagedExecutablePath,
+            targetExePath,
+            AppPaths.UpdateLogPath);
 
         using Process? process = Process.Start(startInfo);
         if (process is null)
@@ -603,7 +672,10 @@ internal static class AppUpdater
         {
             string? exePath = currentProcessPath ?? Environment.ProcessPath;
             if (!string.IsNullOrWhiteSpace(exePath))
+            {
                 TryDeleteFile(exePath + ".old");
+                TryDeleteFile(exePath + ".new");
+            }
 
             _ = AppPaths.ClearUpdateCache();
         }
